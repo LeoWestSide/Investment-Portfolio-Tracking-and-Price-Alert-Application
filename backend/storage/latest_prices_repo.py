@@ -39,7 +39,9 @@ class LatestPricesRepository:
                 f"{field_name} must include timezone"
             )
 
-        return parsed.astimezone(timezone.utc)
+        utc_time = parsed.astimezone(timezone.utc)
+
+        return utc_time.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
     @staticmethod
     def _validate_price(value):
@@ -63,15 +65,17 @@ class LatestPricesRepository:
                 f"Missing required fields: {sorted(missing)}"
             )
 
+        string_fields = (
+            "asset_id",
+            "symbol",
+            "asset_type",
+            "currency",
+            "source",
+        )
+
         if not all(
             isinstance(item[field], str) and item[field].strip()
-            for field in (
-                "asset_id",
-                "symbol",
-                "asset_type",
-                "currency",
-                "source",
-            )
+            for field in string_fields
         ):
             raise ValueError("Invalid string field")
 
@@ -83,27 +87,28 @@ class LatestPricesRepository:
 
         price = self._validate_price(item["price"])
 
-        market_timestamp = self._validate_timestamp(
+        validated_item = dict(item)
+        validated_item["price"] = price
+        validated_item["timestamp"] = self._validate_timestamp(
             item["timestamp"], "timestamp"
         )
-        fetched_at = self._validate_timestamp(
+        validated_item["fetched_at"] = self._validate_timestamp(
             item["fetched_at"], "fetched_at"
         )
 
-        validated_item = dict(item)
-        validated_item["price"] = price
-
-        return validated_item, market_timestamp
+        return validated_item
 
     def save_price(self, item):
-        validated_item, market_timestamp = self._validate_item(item)
+        validated_item = self._validate_item(item)
 
         try:
             self.table.put_item(
                 Item=validated_item,
                 ConditionExpression=(
                     Attr("timestamp").not_exists()
-                    | Attr("timestamp").lt(validated_item["timestamp"])
+                    | Attr("timestamp").lt(
+                        validated_item["timestamp"]
+                    )
                 ),
             )
             return True
