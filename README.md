@@ -134,6 +134,7 @@ data. They do not represent AWS integration or empirical market performance.
 - [Week 1 progress](evidence/week-1/WEEK_1_PROGRESS.md)
 - [Technical audit](evidence/week-1/TECHNICAL_AUDIT.md)
 - [TV1 handover](docs/HANDOVER_TV1.md)
+- [Week 2 TV2 Alert Engine handover](docs/HANDOVER_TV2.md)
 - [TV1 technical audit](docs/reports/TV1_TECHNICAL_AUDIT.md)
 - [Shared data contract](docs/contracts/DATA_CONTRACT.md)
 - [Shared API contract](docs/contracts/API_CONTRACT.md)
