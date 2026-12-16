@@ -68,7 +68,7 @@ class AlertHistoryRepository:
         if parsed.tzinfo is None:
             raise ValueError("triggered_at must include timezone")
 
-    def create_event(self, event):
+    def _prepare_event(self, event):
         if not isinstance(event, dict):
             raise ValueError("Event must be a dictionary")
 
@@ -110,6 +110,10 @@ class AlertHistoryRepository:
         new_event["price"] = Decimal(str(event["price"]))
         new_event["threshold"] = Decimal(str(event["threshold"]))
 
+        return new_event
+    def create_event(self, event):
+        new_event = self._prepare_event(event)
+
         try:
             self.table.put_item(
                 Item=new_event,
@@ -119,6 +123,7 @@ class AlertHistoryRepository:
                 ),
             )
             return True
+
         except (
             self.table.meta.client.exceptions.ConditionalCheckFailedException
         ):
@@ -164,7 +169,7 @@ class AlertHistoryRepository:
                     "event_id": event_id,
                 },
                 UpdateExpression=(
-                "SET #status = :new_status",
+                "SET #status = :new_status, "
                 "#updated_at = :now",
 ),
                 ConditionExpression=(
@@ -208,7 +213,7 @@ class AlertHistoryRepository:
                     "event_id": event_id,
                 },
                 UpdateExpression=(
-                    "SET #attempted_at = :now "
+                    "SET #attempted_at = :now, "
                     "#updated_at = :now "
                     "ADD #attempts :one"
                 ),
