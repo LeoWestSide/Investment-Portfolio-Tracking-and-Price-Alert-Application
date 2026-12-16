@@ -408,6 +408,34 @@ class AlertHistoryRepository:
             self.table.meta.client.exceptions.ConditionalCheckFailedException
         ):
             return None
+    def get_pending_events(self, limit=25):
+        if (
+            not isinstance(limit, int)
+            or isinstance(limit, bool)
+            or limit < 1
+            or limit > 100
+        ):
+            raise ValueError("Invalid limit")
+
+        events = []
+        scan_kwargs = {
+            "FilterExpression": Attr("notification_status").eq("PENDING"),
+            "Limit": limit,
+        }
+
+        while len(events) < limit:
+            response = self.table.scan(**scan_kwargs)
+
+            events.extend(response.get("Items", []))
+
+            last_key = response.get("LastEvaluatedKey")
+
+            if not last_key:
+                break
+
+            scan_kwargs["ExclusiveStartKey"] = last_key
+
+        return events[:limit]
 
 
 

@@ -735,3 +735,71 @@ def test_mark_notification_failed_rejects_invalid_event_id(
             lock_token="test-lock-token",
 
         )
+
+def test_get_pending_events_success(repo, table):
+    pending_events = [
+        {
+            "alert_id": "alert-001",
+            "event_id": "event-001",
+            "notification_status": "PENDING",
+        },
+        {
+            "alert_id": "alert-002",
+            "event_id": "event-002",
+            "notification_status": "PENDING",
+        },
+    ]
+
+    table.scan.return_value = {
+        "Items": pending_events,
+    }
+
+    result = repo.get_pending_events()
+
+    assert result == pending_events
+    assert len(result) == 2
+
+    table.scan.assert_called_once()
+    assert table.scan.call_args.kwargs["Limit"] == 25
+
+def test_get_pending_events_handles_pagination(repo, table):
+    first_page = [
+        {
+            "alert_id": "alert-001",
+            "event_id": "event-001",
+            "notification_status": "PENDING",
+        }
+    ]
+
+    second_page = [
+        {
+            "alert_id": "alert-002",
+            "event_id": "event-002",
+            "notification_status": "PENDING",
+        }
+    ]
+
+    table.scan.side_effect = [
+        {
+            "Items": first_page,
+            "LastEvaluatedKey": {
+                "alert_id": "alert-001",
+                "event_id": "event-001",
+            },
+        },
+        {
+            "Items": second_page,
+        },
+    ]
+
+    result = repo.get_pending_events(limit=2)
+
+    assert result == first_page + second_page
+    assert table.scan.call_count == 2
+
+    second_call = table.scan.call_args_list[1].kwargs
+
+    assert second_call["ExclusiveStartKey"] == {
+        "alert_id": "alert-001",
+        "event_id": "event-001",
+    }
