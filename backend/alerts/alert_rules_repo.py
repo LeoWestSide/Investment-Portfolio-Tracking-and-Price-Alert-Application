@@ -2,7 +2,8 @@
 from datetime import datetime, timezone
 
 from boto3.dynamodb.conditions import Attr
-
+from boto3.dynamodb.types import TypeSerializer
+from botocore.exceptions import ClientError
 
 class AlertRulesRepository:
     TABLE_NAME = "AlertRules"
@@ -33,6 +34,18 @@ class AlertRulesRepository:
 
     def __init__(self, table):
         self.table = table
+
+    @staticmethod
+    def _serialize_value(value):
+        serializer = TypeSerializer()
+        return serializer.serialize(value)
+
+    @classmethod
+    def _serialize_item(cls, item):
+        return {
+            key: cls._serialize_value(value)
+            for key, value in item.items()
+        }
 
     @staticmethod
     def _validate_id(value, field_name):
@@ -128,6 +141,7 @@ class AlertRulesRepository:
         expression_names = {
             "#updated_at": "updated_at",
             "#version": "version",
+            "#owner_id": "owner_id",
         }
 
         expression_values = {
@@ -158,8 +172,8 @@ class AlertRulesRepository:
                 Key={"alert_id": alert_id},
                 UpdateExpression="SET " + ", ".join(set_expressions),
                 ConditionExpression=(
-                    Attr("owner_id").eq(owner_id)
-                    & Attr("version").eq(expected_version)
+                "#owner_id = :owner_id "
+                "AND #version = :expected_version"
                 ),
                 ExpressionAttributeNames=expression_names,
                 ExpressionAttributeValues=expression_values,
@@ -172,6 +186,135 @@ class AlertRulesRepository:
             self.table.meta.client.exceptions.ConditionalCheckFailedException
         ):
             return None
+        
+    def transact_trigger(
+        self,
+        alert_id,
+        owner_id,
+        updates,
+        expected_version,
+        event,
+        history_repo,
+    ):
+        self._validate_id(alert_id, "alert_id")
+        self._validate_id(owner_id, "owner_id")
+
+        if not isinstance(updates, dict) or not updates:
+            raise ValueError("Updates must be a non-empty dictionary")
+
+        if not isinstance(expected_version, int) or (
+            isinstance(expected_version, bool)
+            or expected_version < 1
+        ):
+            raise ValueError("Invalid expected_version")
+
+        protected = self.PROTECTED_FIELDS.intersection(updates)
+
+        if protected:
+            raise ValueError(
+                f"Cannot update protected fields: {sorted(protected)}"
+            )
+
+        invalid = updates.keys() - self.ALLOWED_UPDATE_FIELDS
+
+        if invalid:
+            raise ValueError(
+                f"Unsupported update fields: {sorted(invalid)}"
+            )
+
+        prepared_event = history_repo._prepare_event(event)
+
+
+        if prepared_event.get("alert_id") != alert_id:
+            raise ValueError("Event alert_id mismatch")
+
+        if prepared_event.get("owner_id") != owner_id:
+            raise ValueError("Event owner_id mismatch")
+
+
+        now = datetime.now(timezone.utc).isoformat()
+
+        expression_names = {
+            "#owner_id": "owner_id",
+            "#version": "version",
+            "#updated_at": "updated_at",
+        }
+
+        expression_values = {
+            ":owner_id": owner_id,
+            ":expected_version": expected_version,
+            ":one": 1,
+            ":updated_at": now,
+        }
+
+        set_expressions = [
+            "#version = #version + :one",
+            "#updated_at = :updated_at",
+        ]
+
+        for index, (field, value) in enumerate(updates.items()):
+            name_key = f"#field{index}"
+            value_key = f":value{index}"
+
+            expression_names[name_key] = field
+            expression_values[value_key] = value
+
+            set_expressions.append(
+                f"{name_key} = {value_key}"
+            )
+
+        serializer = TypeSerializer()
+
+        serialized_values = {
+            key: serializer.serialize(value)
+            for key, value in expression_values.items()
+        }
+
+        try:
+            self.table.meta.client.transact_write_items(
+                TransactItems=[
+                    {
+                        "Update": {
+                            "TableName": self.TABLE_NAME,
+                            "Key": {
+                                "alert_id": {"S": alert_id}
+                            },
+                            "UpdateExpression": (
+                                "SET " + ", ".join(set_expressions)
+                            ),
+                            "ConditionExpression": (
+                                "#owner_id = :owner_id "
+                                "AND #version = :expected_version"
+                            ),
+                            "ExpressionAttributeNames": expression_names,
+                            "ExpressionAttributeValues": serialized_values,
+                        }
+                    },
+                    {
+                        "Put": {
+                            "TableName": history_repo.TABLE_NAME,
+                           "Item": {
+                                key: serializer.serialize(value)
+                                for key, value in prepared_event.items()
+                    },
+                            "ConditionExpression": (
+                                "attribute_not_exists(alert_id) "
+                                "AND attribute_not_exists(event_id)"
+                            ),
+                        }
+                    },
+                ]
+            )
+
+            return True
+
+        except ClientError as exc:
+            error_code = exc.response.get("Error", {}).get("Code")
+
+            if error_code == "TransactionCanceledException":
+                return False
+
+            raise
 
     def delete_rule(
         self,

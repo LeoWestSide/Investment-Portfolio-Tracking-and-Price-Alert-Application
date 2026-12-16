@@ -5,6 +5,7 @@ import pytest
 from backend.alerts.alert_rules_repo import (
     AlertRulesRepository,
 )
+from botocore.exceptions import ClientError
 
 
 @pytest.fixture
@@ -394,4 +395,124 @@ def test_update_rule_rejects_unsupported_field_without_db_call(
         )
 
     mock_table.update_item.assert_not_called()
+
+
+@pytest.fixture
+def valid_event():
+    return {
+        "alert_id": "alert-001",
+        "event_id": "event-001",
+        "owner_id": "user-001",
+        "asset_id": "crypto:BTC",
+        "asset_symbol": "BTC",
+        "operator": "GTE",
+        "price": "105000",
+        "threshold": "100000",
+        "currency": "USD",
+        "triggered_at": "2026-12-16T10:00:00+00:00",
+        "notification_status": "PENDING",
+    }
+
+
+@pytest.fixture
+def mock_history_repo(valid_event):
+    history_repo = MagicMock()
+    history_repo.TABLE_NAME = "AlertHistory"
+    history_repo._prepare_event.return_value = valid_event.copy()
+    return history_repo
+
+
+def test_transact_trigger_success(
+    repository,
+    mock_table,
+    valid_event,
+    mock_history_repo,
+):
+    result = repository.transact_trigger(
+        alert_id="alert-001",
+        owner_id="user-001",
+        updates={
+            "condition_met": True,
+            "status": "TRIGGERED",
+        },
+        expected_version=1,
+        event=valid_event,
+        history_repo=mock_history_repo,
+    )
+
+    assert result is True
+
+    mock_table.meta.client.transact_write_items.assert_called_once()
+
+    kwargs = (
+        mock_table.meta.client.transact_write_items.call_args.kwargs
+    )
+
+    assert len(kwargs["TransactItems"]) == 2
+    assert "Update" in kwargs["TransactItems"][0]
+    assert "Put" in kwargs["TransactItems"][1]
+
+    mock_history_repo._prepare_event.assert_called_once_with(
+        valid_event
+    )
+
+
+def test_transact_trigger_returns_false_when_transaction_cancelled(
+    repository,
+    mock_table,
+    valid_event,
+    mock_history_repo,
+):
+    mock_table.meta.client.transact_write_items.side_effect = ClientError(
+        {
+            "Error": {
+                "Code": "TransactionCanceledException",
+                "Message": "Transaction cancelled",
+            }
+        },
+        "TransactWriteItems",
+    )
+
+    result = repository.transact_trigger(
+        alert_id="alert-001",
+        owner_id="user-001",
+        updates={"condition_met": True},
+        expected_version=1,
+        event=valid_event,
+        history_repo=mock_history_repo,
+    )
+
+    assert result is False
+
+
+@pytest.mark.parametrize(
+    ("field", "wrong_value"),
+    [
+        ("alert_id", "alert-999"),
+        ("owner_id", "wrong-user"),
+    ],
+)
+def test_transact_trigger_rejects_mismatched_event(
+    repository,
+    mock_table,
+    valid_event,
+    mock_history_repo,
+    field,
+    wrong_value,
+):
+    event = valid_event.copy()
+    event[field] = wrong_value
+    mock_history_repo._prepare_event.return_value = event
+
+    with pytest.raises(ValueError):
+        repository.transact_trigger(
+            alert_id="alert-001",
+            owner_id="user-001",
+            updates={"condition_met": True},
+            expected_version=1,
+            event=event,
+            history_repo=mock_history_repo,
+        )
+
+    mock_table.meta.client.transact_write_items.assert_not_called()
 
