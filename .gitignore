@@ -35,3 +35,5 @@ TV2-PriceCollector.zip
 notification_worker.zip
 lambda_build/
 notification_result.json
+
+TV2-AlertEvaluator.zip

@@ -199,7 +199,7 @@ def test_update_rule_success(repository, mock_table):
     assert kwargs["ReturnValues"] == "ALL_NEW"
     assert kwargs["ExpressionAttributeValues"][":owner_id"] == "user-001"
     assert kwargs["ExpressionAttributeValues"][":expected_version"] == 1
-    assert kwargs["ExpressionAttributeValues"][":one"] == 1
+    assert kwargs["ExpressionAttributeValues"][":next_version"] == 2
     assert kwargs["ExpressionAttributeValues"][":value0"] == "110000"
 
 
