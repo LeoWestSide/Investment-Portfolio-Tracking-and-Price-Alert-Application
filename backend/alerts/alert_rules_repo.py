@@ -316,6 +316,32 @@ class AlertRulesRepository:
 
             raise
 
+
+    def list_active_rules(self, limit=100):
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+            raise ValueError("Invalid limit")
+
+        rules = []
+        scan_kwargs = {
+            "FilterExpression": (
+                Attr("enabled").eq(True)
+                & Attr("status").eq("ACTIVE")
+            ),
+            "Limit": limit,
+        }
+
+        while True:
+            response = self.table.scan(**scan_kwargs)
+            rules.extend(response.get("Items", []))
+
+            last_key = response.get("LastEvaluatedKey")
+            if not last_key:
+                break
+
+            scan_kwargs["ExclusiveStartKey"] = last_key
+
+        return rules
+
     def delete_rule(
         self,
         alert_id,
