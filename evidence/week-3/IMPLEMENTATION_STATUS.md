@@ -17,6 +17,19 @@ verified.
 | TV2 read-only Portfolio adapter | Partial | `backend/portfolio/read_adapter.py`, `docs/HANDOVER_TV2.md`, unit tests | Integrate branch, grant scoped `GetItem`, test against TV1-owned table |
 | AlertRules/AlertHistory and Alert Engine | Not implemented by TV1 | Proposal in `docs/contracts/DATA_CONTRACT.md` | TV2 must confirm unresolved choices and implement its owned functionality |
 
+## Latest fetched TV2 branch review
+
+| Ref | Commit | Pytest | Source-level status |
+|---|---|---:|---|
+| `origin/main` | `50a7efb209ae7d12076988c4a8a79c875a0c7d47` | 251 passed, 1 AWS test skipped | Transactional single-rule evaluator and state/repository tests exist; no Portfolio adapter/API integration |
+| `origin/feature/market-alert` | `69480a76007e2e310cf0b69b28d7fbfb32936472` | 314 passed, 1 AWS test skipped | Adds batch/scheduled evaluator and notification retry worker; TV2 contract status says alert CRUD API and live alert-table verification remain unfinished |
+
+Both suites were run from temporary exports of the fetched commits. Their one
+skip is `tests/integration/test_latest_prices_aws.py` because AWS integration
+is disabled. The latest market-alert docs record that collector pipeline
+resources were deployed in Learner Lab, but this audit could not independently
+query AWS. See `VERIFICATION.md` for tool limits and exact test evidence.
+
 ## Integration decisions and blockers
 
 - Existing TV1 portfolio tables stay TV1-owned. The SAM template creates only

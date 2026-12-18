@@ -7,7 +7,9 @@ Starting local HEAD: `c9ed192a8023bbcc1cf26eab186b387fb8d51cd9`.
 
 | Check | Result |
 |---|---|
-| `.venv\Scripts\python.exe -m pytest -q` | PASS: 119 passed in 8.80s |
+| `feature/portfolio`: `.venv\Scripts\python.exe -m pytest -q` | PASS: 119 passed in 8.80s |
+| Fetched `origin/main` archive: `.venv\Scripts\python.exe -m pytest -q -rs` | PASS: 251 passed, 1 skipped; AWS integration test disabled |
+| Fetched `origin/feature/market-alert` archive: same command | PASS: 314 passed, 1 skipped; AWS integration test disabled |
 | `.venv\Scripts\python.exe -m compileall -q backend tests scripts` | PASS |
 | `.venv\Scripts\python.exe -m pip check` | PASS: No broken requirements found |
 | `git diff --check` | PASS (exit 0); line-ending conversion warnings were reported |
@@ -19,11 +21,16 @@ Starting local HEAD: `c9ed192a8023bbcc1cf26eab186b387fb8d51cd9`.
 | `git push origin feature/portfolio` | PASS: pushed `18751ea` to `origin/feature/portfolio` |
 | `git fetch --all --prune` | PASS after push; updated `origin/main` to `50a7efb` and `origin/feature/market-alert` to `69480a7` |
 
-The 119 tests run in the local Python environment; new DynamoDB and Lambda
-tests use fakes/mocks. There is no DynamoDB Local or AWS-backed execution
-result in this evidence. The last recorded baseline was 97 passing tests, so
-the current total is 22 higher. This count is not a claim that all requested
-cloud acceptance criteria passed.
+The feature branch tests run in the working tree. The `main` and
+`feature/market-alert` source trees were exported from fetched Git refs into
+the system temp directory and tested there, without checkout or source edits.
+New DynamoDB/Lambda tests use fakes/mocks. In both fetched refs,
+`tests/integration/test_latest_prices_aws.py` was skipped because AWS
+integration tests are disabled. There is no DynamoDB Local or AWS-backed
+execution result in this evidence. Compared with the earlier TV1 baseline of
+97 passes, the current feature branch has 119 passes (+22); the larger main
+and alert-branch counts include their TV2 unit tests and should not be
+compared as a TV1-only delta.
 
 ## Tool availability
 
