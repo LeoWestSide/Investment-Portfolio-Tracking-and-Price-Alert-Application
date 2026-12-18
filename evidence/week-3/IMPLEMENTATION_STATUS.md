@@ -30,6 +30,15 @@ is disabled. The latest market-alert docs record that collector pipeline
 resources were deployed in Learner Lab, but this audit could not independently
 query AWS. See `VERIFICATION.md` for tool limits and exact test evidence.
 
+At fetch time `origin/main` did not contain the TV1 Portfolio implementation:
+its `backend/portfolio/` tree contained only `__init__.py`, and
+`tests/portfolio/` contained only `.gitkeep`. TV1's portfolio commits from
+week 1 through `a2e535d` are pushed on `feature/portfolio` but are not
+ancestors of `origin/main`. The fetched refs had diverged from the common
+foundation by 10 commits on `main` and 11 on `feature/portfolio`. The source
+diff includes 95 changed/added files (9,948 insertions, 109 deletions), so
+integration requires an explicit review/merge; none was performed.
+
 ## Integration decisions and blockers
 
 - Existing TV1 portfolio tables stay TV1-owned. The SAM template creates only
