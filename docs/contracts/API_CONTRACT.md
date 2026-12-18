@@ -9,6 +9,7 @@
 | PATCH | /portfolios/{id} |
 | DELETE | /portfolios/{id} |
 | POST | /transactions |
+| GET | /portfolios/{id}/transactions |
 | GET | /portfolios/{id}/pnl |
 | GET | /portfolios/{id}/performance |
 
@@ -45,7 +46,9 @@ proxy handler. The POST `/portfolios` JSON object accepts `portfolio_id` and
 `name`, with optional `currency` and `initial_cash`. PATCH `/portfolios/{id}`
 accepts `name`. POST `/transactions` accepts `portfolio_id`, `asset_id`,
 `transaction_type`, `quantity`, and `unit_price`, with optional
-`transaction_id`, `fee`, `currency`, and UTC `executed_at`. Unknown fields are
+`transaction_id`, `fee`, `currency`, and UTC `executed_at`. A stable
+`transaction_id` or `Idempotency-Key` header is required so clients can safely
+retry a request without creating a second logical trade. Unknown fields are
 rejected. Decimal amounts are serialized as decimal strings.
 
 The handler obtains identity from API Gateway authorizer context (`sub`,
@@ -53,7 +56,8 @@ The handler obtains identity from API Gateway authorizer context (`sub`,
 scoped to the authenticated owner and item operations reject other owners.
 This records the TV1 local implementation mapping; deployed authorizer
 configuration and live API Gateway behavior remain to be integrated and
-verified. `performance` returns snapshots and snapshot-derived metrics.
+verified. `GET /portfolios/{id}/transactions` returns the caller-owned ledger.
+`performance` returns snapshots and snapshot-derived metrics.
 `pnl` uses a configured market-price provider and explicit per-asset freshness
 policy when holdings exist.
 

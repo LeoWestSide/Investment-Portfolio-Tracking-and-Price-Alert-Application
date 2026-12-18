@@ -68,6 +68,14 @@ records, but an authenticated alert operation MUST fail closed if it is absent
 or does not match the authenticated principal. Do not add alert-specific
 attributes to Portfolios.
 
+TV1's proposed deployment template adds derived `owner_portfolio_sort` for an
+`OwnerPortfoliosIndex` (PK `owner_id`, SK `owner_portfolio_sort`) so API list
+operations can Query by authenticated owner without Scan. This index is not
+verified as deployed and requires migration review for an existing table.
+`transaction_count` is an additive TV1 repository attribute used to prevent
+deleting portfolio history while allowing a renamed empty portfolio to be
+deleted. See `PORTFOLIO_DYNAMODB.md` for access patterns and rollback notes.
+
 ### LatestPrices (TV2 write / shared read)
 
 Existing contract fixture shape, keyed by `asset_id`:

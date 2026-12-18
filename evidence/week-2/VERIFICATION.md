@@ -1,33 +1,34 @@
-# Week 2 Data Contract verification
+# Week 2 verification (updated)
 
-Date: 2026-12-15 (Asia/Bangkok)
+Run date: 2026-12-18 (Asia/Bangkok). Branch: `feature/portfolio`, based on
+local HEAD `c9ed192a8023bbcc1cf26eab186b387fb8d51cd9` before these uncommitted
+changes.
 
-Scope: documentation-only update to `docs/contracts/DATA_CONTRACT.md` and
-`docs/HANDOVER_TV2.md`. No TV2 runtime implementation or AWS integration was
-changed or tested.
+## Actual checks
 
-## Checks
+| Command | Result |
+|---|---|
+| `.venv\Scripts\python.exe -m pytest -q` | PASS: 119 passed in 8.80s |
+| `.venv\Scripts\python.exe -m compileall -q backend tests scripts` | PASS |
+| `.venv\Scripts\python.exe -m pip check` | PASS: No broken requirements found |
+| `git diff --check` | PASS (exit 0); Git emitted line-ending conversion warnings only |
+| PowerShell parser over `scripts/**/*.ps1` | PASS |
+| `pytest --cov=...` | NOT AVAILABLE: pytest-cov flags are not installed |
+| SAM template validation/build | NOT RUN: `sam` CLI unavailable |
+| Frontend build | NOT RUN: `node`/`npm` unavailable |
+| AWS integration/deploy | NOT RUN: AWS CLI/session not available; no resources deployed |
 
-```text
-Command: .venv\Scripts\python.exe -m pytest -q
-Result: 97 passed in 16.89s
-Failures: 0
-```
+The earlier week-2 baseline was 97 passing tests. The current local suite has
+119 passes (22 additional tests); these are local tests using in-memory or
+fake AWS clients. They do not establish live DynamoDB transaction behavior,
+API Gateway/Cognito behavior, scheduler operation, SNS delivery, or deployed
+security configuration. The attempted coverage command failed because the
+coverage pytest plugin is absent; no coverage percentage is claimed here.
 
-```text
-Command: git diff --check
-Result: passed (exit code 0)
-```
+## Scope
 
-The suite is the existing local unit/contract suite. Its success confirms no
-repository test regression from the documentation change; it does not verify
-the proposed Alert Engine behavior, DynamoDB GSIs, AWS resources, or live
-notification delivery.
-
-## Delivered
-
-- `docs/contracts/DATA_CONTRACT.md`: existing-vs-proposed schemas, Alert
-  Engine lifecycle and concurrency contract, access boundaries, examples,
-  Mermaid flow, edge cases and unresolved decisions.
-- `docs/HANDOVER_TV2.md`: implementation boundary, key proposals and TV2
-  confirmation list.
+The contract at `docs/contracts/DATA_CONTRACT.md` remains a proposal for TV2's
+Alert Engine schemas and behavior. The newer TV1 portfolio adapter and
+LatestPrices reader are covered by unit tests, but no TV2 source or TV2 table
+was modified. Refer to `evidence/week-3/` for implementation and integration
+limits.

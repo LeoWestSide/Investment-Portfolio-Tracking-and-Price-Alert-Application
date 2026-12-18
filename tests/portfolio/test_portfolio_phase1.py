@@ -10,6 +10,7 @@ from backend.portfolio.exceptions import (
     MarketPriceError,
     ValidationError,
 )
+from backend.portfolio.accounts import InMemoryPortfolioAccountRepository
 from backend.portfolio.holdings import calculate_holdings
 from backend.portfolio.models import Transaction
 from backend.portfolio.pnl import realized_pnl_by_transaction, unrealized_pnl
@@ -81,6 +82,27 @@ def test_smoke_weighted_average_and_pnl():
         Decimal("98") / Decimal("222") * Decimal("100")
     )
     assert valuation["asset_weights"]["crypto:BTC"] == Decimal("1")
+
+
+def test_course_acceptance_case_ten_shares_at_100_and_market_at_120():
+    repo = InMemoryPortfolioAccountRepository()
+    service = PortfolioService(repo)
+    service.create_portfolio(
+        "acceptance", "Acceptance", initial_cash=Decimal("1200"),
+    )
+    service.create_transaction(Transaction(
+        "acceptance", "buy-10", "stock:AAPL", "BUY", Decimal("10"),
+        Decimal("100"), Decimal("0"), "USD", START, START,
+    ))
+    valuation = service.get_valuation(
+        "acceptance", {"stock:AAPL": Decimal("120")},
+        {"stock:AAPL": "USD"}, "USD",
+    )
+    assert service.get_holdings("acceptance")["stock:AAPL"].quantity == Decimal("10")
+    assert valuation["remaining_cost_basis"] == Decimal("1000")
+    assert valuation["total_asset_market_value"] == Decimal("1200")
+    assert valuation["unrealized_pnl"] == Decimal("200")
+    assert valuation["unrealized_pnl"] / valuation["remaining_cost_basis"] * 100 == Decimal("20")
 
 
 def test_unrealized_percentage_is_calculated_against_cost_basis():

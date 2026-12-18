@@ -46,6 +46,7 @@ def test_portfolio_api_requires_authorizer_and_implements_owned_crud():
 
     assert [row["portfolio_id"] for row in decoded(api(event("GET", "/portfolios")))] == ["p1"]
     assert api(event("PATCH", "/portfolios/p1", owner="bob", body={"name": "Stolen"}))["statusCode"] == 403
+    assert api(event("GET", "/portfolios/p1/transactions", owner="bob"))["statusCode"] == 403
     renamed = api(event("PATCH", "/portfolios/p1", body={"name": "Long term"}))
     assert renamed["statusCode"] == 200
     assert decoded(renamed)["name"] == "Long term"
@@ -83,6 +84,9 @@ def test_snapshot_performance_endpoint_returns_saved_history_and_pnl_uses_prices
         Decimal("0"), "USD", NOW, NOW,
     ))
     service.create_snapshot("p1", {"stock:AAPL": Decimal("11")}, timestamp=NOW)
+    ledger = api(event("GET", "/portfolios/p1/transactions"))
+    assert ledger["statusCode"] == 200
+    assert len(decoded(ledger)) == 1
     performance = api(event("GET", "/portfolios/p1/performance"))
     assert performance["statusCode"] == 200
     body = decoded(performance)
@@ -103,7 +107,7 @@ def test_api_maps_transaction_conflict_as_retryable_and_rejects_malformed_json()
     api(event("POST", "/portfolios", body={
         "portfolio_id": "p1", "name": "Test", "initial_cash": 100,
     }))
-    payload = {"portfolio_id": "p1", "asset_id": "stock:AAPL",
+    payload = {"portfolio_id": "p1", "transaction_id": "retry-1", "asset_id": "stock:AAPL",
                "transaction_type": "BUY", "quantity": 1, "unit_price": 10}
 
     def conflict(_transaction):
@@ -116,3 +120,20 @@ def test_api_maps_transaction_conflict_as_retryable_and_rejects_malformed_json()
     malformed = event("POST", "/portfolios", body=None)
     malformed["body"] = "{not valid JSON"
     assert api(malformed)["statusCode"] == 400
+
+
+def test_transaction_api_accepts_idempotency_header_and_requires_stable_key():
+    api, _ = app()
+    api(event("POST", "/portfolios", body={
+        "portfolio_id": "p1", "name": "Test", "initial_cash": 100,
+    }))
+    payload = {
+        "portfolio_id": "p1", "asset_id": "stock:AAPL",
+        "transaction_type": "BUY", "quantity": 1, "unit_price": 10,
+    }
+    assert api(event("POST", "/transactions", body=payload))["statusCode"] == 400
+    request = event("POST", "/transactions", body=payload)
+    request["headers"] = {"Idempotency-Key": "client-tx-1"}
+    response = api(request)
+    assert response["statusCode"] == 201
+    assert decoded(response)["transaction_id"] == "client-tx-1"

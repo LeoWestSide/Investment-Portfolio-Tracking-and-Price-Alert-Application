@@ -1,8 +1,9 @@
 from datetime import datetime, timedelta
 from decimal import Decimal
+from time import sleep
 
 from .accounts import PortfolioAccountRepository
-from .exceptions import MarketPriceError, ValidationError
+from .exceptions import ConcurrentPortfolioUpdate, MarketPriceError, ValidationError
 from .holdings import calculate_holdings
 from .market_data import MarketDataProvider
 from .models import Holding, PortfolioAccount, PortfolioSnapshot, Transaction
@@ -48,8 +49,8 @@ class PortfolioService:
     def get_portfolio(self, portfolio_id: str) -> PortfolioAccount:
         return self._account_repository().get_portfolio(portfolio_id)
 
-    def list_portfolios(self) -> list[PortfolioAccount]:
-        return self._account_repository().list_portfolios()
+    def list_portfolios(self, owner_id: str | None = None) -> list[PortfolioAccount]:
+        return self._account_repository().list_portfolios(owner_id=owner_id)
 
     def rename_portfolio(self, portfolio_id: str, name: str) -> PortfolioAccount:
         return self._account_repository().rename_portfolio(portfolio_id, name)
@@ -96,7 +97,13 @@ class PortfolioService:
         validate_transaction(transaction)
         atomic_apply = getattr(self.repository, "apply_transaction", None)
         if callable(atomic_apply):
-            return atomic_apply(transaction)
+            for attempt in range(3):
+                try:
+                    return atomic_apply(transaction)
+                except ConcurrentPortfolioUpdate:
+                    if attempt == 2:
+                        raise
+                    sleep(0.01 * (2 ** attempt))
         existing = self.repository.list(
             portfolio_id=transaction.portfolio_id,
             asset_id=transaction.asset_id,

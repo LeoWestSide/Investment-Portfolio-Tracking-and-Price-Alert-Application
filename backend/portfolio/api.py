@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Callable
 from urllib.parse import unquote
-from uuid import uuid4
 
 from .exceptions import (
     ConcurrentPortfolioUpdate,
@@ -58,10 +58,7 @@ def handler(
             body = _parse_body(event)
             if parts == ["portfolios"]:
                 if method == "GET":
-                    owned = [
-                        row for row in service.list_portfolios()
-                        if row.owner_id == principal
-                    ]
+                    owned = service.list_portfolios(owner_id=principal)
                     return _response(200, owned)
                 if method == "POST":
                     _check_fields(
@@ -93,13 +90,20 @@ def handler(
                 )
                 portfolio_id = _required_text(body, "portfolio_id")
                 account = _owned_portfolio(service, portfolio_id, principal)
+                transaction_id = body.get("transaction_id") or _header(
+                    event, "Idempotency-Key"
+                )
+                if not isinstance(transaction_id, str) or not transaction_id.strip():
+                    raise ValidationError(
+                        "transaction_id or Idempotency-Key is required for safe retries"
+                    )
                 timestamp = now()
                 if timestamp.utcoffset() is None or timestamp.utcoffset().total_seconds() != 0:
                     raise RuntimeError("configured clock must return a UTC datetime")
                 executed_at = _optional_timestamp(body, "executed_at", timestamp)
                 transaction = Transaction(
                     portfolio_id=portfolio_id,
-                    transaction_id=_optional_text(body, "transaction_id", str(uuid4())),
+                    transaction_id=transaction_id.strip(),
                     asset_id=_required_text(body, "asset_id"),
                     transaction_type=_required_text(body, "transaction_type").upper(),
                     quantity=_decimal_value(body["quantity"], "quantity"),
@@ -130,6 +134,11 @@ def handler(
                     return _response(204)
                 return _error(405, "method not allowed")
 
+            if len(parts) == 3 and parts[2] == "transactions":
+                if method != "GET":
+                    return _error(405, "method not allowed")
+                return _response(200, service.get_transactions(portfolio_id))
+
             if len(parts) == 3 and parts[2] == "pnl":
                 if method != "GET":
                     return _error(405, "method not allowed")
@@ -144,15 +153,22 @@ def handler(
                     )
                 if price_provider is None or price_max_age_by_asset is None:
                     return _error(503, "portfolio price service is not configured")
-                if any(asset not in price_max_age_by_asset for asset in account.holdings):
-                    return _error(503, "portfolio price freshness policy is incomplete")
+                ages: dict[str, object] = {}
+                for asset in account.holdings:
+                    configured_age = (price_max_age_by_asset or {}).get(asset)
+                    if configured_age is None:
+                        age_for_asset = getattr(price_provider, "max_age_for_asset", None)
+                        if not callable(age_for_asset):
+                            return _error(503, "portfolio price freshness policy is incomplete")
+                        configured_age = age_for_asset(asset)
+                    ages[asset] = configured_age
                 return _response(
                     200,
                     service.get_valuation_from_provider(
                         portfolio_id,
                         price_provider,
                         as_of=now(),
-                        max_age_by_asset=price_max_age_by_asset,
+                        max_age_by_asset=ages,
                         portfolio_currency=account.currency,
                     ),
                 )
@@ -214,7 +230,7 @@ def _known_route(parts: list[str]) -> bool:
         parts == ["portfolios"]
         or parts == ["transactions"]
         or (len(parts) == 2 and parts[0] == "portfolios")
-        or (len(parts) == 3 and parts[0] == "portfolios" and parts[2] in {"pnl", "performance"})
+        or (len(parts) == 3 and parts[0] == "portfolios" and parts[2] in {"transactions", "pnl", "performance"})
     )
 
 
@@ -284,6 +300,15 @@ def _required_text(body: dict[str, object], field: str) -> str:
     return value.strip()
 
 
+def _header(event: dict[str, object], name: str) -> object | None:
+    headers = event.get("headers")
+    if not isinstance(headers, dict):
+        return None
+    wanted = name.lower()
+    return next((value for key, value in headers.items()
+                 if isinstance(key, str) and key.lower() == wanted), None)
+
+
 def _optional_text(body: dict[str, object], field: str, default: str) -> str:
     if field not in body:
         return default
@@ -345,9 +370,24 @@ def _owned_portfolio(service: PortfolioService, portfolio_id: str, principal: st
 
 
 def _response(status: int, data: object | None = None) -> dict[str, object]:
+    headers = {"Content-Type": "application/json; charset=utf-8"}
+    allowed_origin = os.environ.get("CORS_ALLOW_ORIGIN")
+    if allowed_origin:
+        headers.update({
+            "Access-Control-Allow-Origin": allowed_origin,
+            "Access-Control-Allow-Credentials": "true",
+            "Vary": "Origin",
+        })
+        if status == 204:
+            headers["Access-Control-Allow-Methods"] = (
+                "GET,POST,PATCH,DELETE,OPTIONS"
+            )
+            headers["Access-Control-Allow-Headers"] = (
+                "Authorization,Content-Type,Idempotency-Key"
+            )
     return {
         "statusCode": status,
-        "headers": {"Content-Type": "application/json; charset=utf-8"},
+        "headers": headers,
         "body": "" if data is None else json.dumps(data, default=_json_default),
     }
 

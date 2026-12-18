@@ -8,17 +8,9 @@ from threading import RLock
 from typing import Protocol
 
 from boto3.dynamodb.conditions import Key
-import pandas as pd
-
+from botocore.exceptions import ClientError
 from .exceptions import ValidationError
 from .models import Holding, PortfolioSnapshot
-from .performance import (
-    annualized_return,
-    annualized_volatility,
-    maximum_drawdown,
-    sharpe_ratio,
-    simple_returns,
-)
 from .transactions import validate_currency_code
 from .valuation import value_portfolio
 
@@ -27,6 +19,10 @@ class SnapshotRepository(Protocol):
     def add(self, snapshot: PortfolioSnapshot) -> PortfolioSnapshot: ...
 
     def list(self, portfolio_id: str) -> list[PortfolioSnapshot]: ...
+
+
+class SnapshotAlreadyExists(ValueError):
+    """The unique portfolio/timestamp snapshot was already accepted."""
 
 
 def create_portfolio_snapshot(
@@ -74,7 +70,7 @@ class InMemorySnapshotRepository:
         with self._lock:
             rows = self._snapshots.setdefault(snapshot.portfolio_id, {})
             if snapshot.timestamp in rows:
-                raise ValueError("snapshot timestamp already exists")
+                raise SnapshotAlreadyExists("snapshot timestamp already exists")
             rows[snapshot.timestamp] = snapshot
             return snapshot
 
@@ -108,11 +104,16 @@ class DynamoDBSnapshotRepository:
             "total_value": snapshot.total_value,
             "currency": snapshot.currency,
         }
-        self.table.put_item(
-            Item=item,
-            ConditionExpression="attribute_not_exists(#timestamp)",
-            ExpressionAttributeNames={"#timestamp": "timestamp"},
-        )
+        try:
+            self.table.put_item(
+                Item=item,
+                ConditionExpression="attribute_not_exists(#timestamp)",
+                ExpressionAttributeNames={"#timestamp": "timestamp"},
+            )
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+                raise SnapshotAlreadyExists("snapshot timestamp already exists") from error
+            raise
         return snapshot
 
     def list(self, portfolio_id: str) -> list[PortfolioSnapshot]:
@@ -149,6 +150,15 @@ def snapshot_performance(
     values = [item.total_value for item in ordered]
     if any(value <= 0 for value in values):
         raise ValidationError("snapshot values must be positive to calculate returns")
+    import pandas as pd
+    from .performance import (
+        annualized_return,
+        annualized_volatility,
+        maximum_drawdown,
+        sharpe_ratio,
+        simple_returns,
+    )
+
     prices = pd.Series(
         [float(value) for value in values],
         index=pd.DatetimeIndex([item.timestamp for item in ordered]),

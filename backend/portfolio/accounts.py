@@ -36,7 +36,7 @@ class PortfolioAccountRepository(Protocol):
 
     def get_portfolio(self, portfolio_id: str) -> PortfolioAccount: ...
 
-    def list_portfolios(self) -> list[PortfolioAccount]: ...
+    def list_portfolios(self, owner_id: str | None = None) -> list[PortfolioAccount]: ...
 
     def rename_portfolio(self, portfolio_id: str, name: str) -> PortfolioAccount: ...
 
@@ -111,9 +111,12 @@ class InMemoryPortfolioAccountRepository:
                 raise KeyError(portfolio_id)
             return deepcopy(self._portfolios[portfolio_id])
 
-    def list_portfolios(self) -> list[PortfolioAccount]:
+    def list_portfolios(self, owner_id: str | None = None) -> list[PortfolioAccount]:
         with self._lock:
-            return deepcopy(list(self._portfolios.values()))
+            rows = self._portfolios.values()
+            if owner_id is not None:
+                rows = (row for row in rows if row.owner_id == owner_id)
+            return deepcopy(list(rows))
 
     def rename_portfolio(self, portfolio_id: str, name: str) -> PortfolioAccount:
         if not isinstance(name, str) or not name.strip():
@@ -128,7 +131,7 @@ class InMemoryPortfolioAccountRepository:
                 current.currency,
                 current.cash_balance,
                 current.holdings,
-                current.version,
+                current.version + 1,
                 current.owner_id,
             )
             self._portfolios[portfolio_id] = updated
@@ -139,7 +142,7 @@ class InMemoryPortfolioAccountRepository:
             current = self._portfolios.get(portfolio_id)
             if current is None:
                 raise KeyError(portfolio_id)
-            if current.version or self._transactions[portfolio_id]:
+            if self._transactions[portfolio_id]:
                 raise PortfolioStateConflict(
                     "portfolio with transaction history cannot be deleted"
                 )
@@ -223,10 +226,12 @@ class DynamoDBPortfolioAccountRepository:
         client: object,
         portfolios_table: str = "Portfolios",
         transactions_table: str = "Transactions",
+        owner_index: str = "OwnerPortfoliosIndex",
     ) -> None:
         self.client = client
         self.portfolios_table = portfolios_table
         self.transactions_table = transactions_table
+        self.owner_index = owner_index
         self._serializer = TypeSerializer()
         self._deserializer = TypeDeserializer()
 
@@ -248,9 +253,11 @@ class DynamoDBPortfolioAccountRepository:
             "cash_balance": cash,
             "holdings": {},
             "version": 0,
+            "transaction_count": 0,
         }
         if owner_id is not None:
             item["owner_id"] = owner_id.strip()
+            item["owner_portfolio_sort"] = portfolio_id.strip()
         try:
             self.client.put_item(
                 TableName=self.portfolios_table,
@@ -293,38 +300,59 @@ class DynamoDBPortfolioAccountRepository:
             owner_id=value.get("owner_id"),
         )
 
-    def list_portfolios(self) -> list[PortfolioAccount]:
-        response = self.client.scan(
-            TableName=self.portfolios_table,
-            ConsistentRead=True,
-        )
-        items = response.get("Items", [])
-        while response.get("LastEvaluatedKey"):
-            response = self.client.scan(
-                TableName=self.portfolios_table,
-                ConsistentRead=True,
-                ExclusiveStartKey=response["LastEvaluatedKey"],
-            )
+    def list_portfolios(self, owner_id: str | None = None) -> list[PortfolioAccount]:
+        if owner_id is None:
+            operation = self.client.scan
+            request: dict[str, object] = {
+                "TableName": self.portfolios_table,
+                "ConsistentRead": True,
+            }
+        else:
+            operation = self.client.query
+            request = {
+                "TableName": self.portfolios_table,
+                "IndexName": self.owner_index,
+                "KeyConditionExpression": "#owner = :owner",
+                "ExpressionAttributeNames": {"#owner": "owner_id"},
+                "ExpressionAttributeValues": {":owner": {"S": owner_id}},
+                "ScanIndexForward": True,
+            }
+        items: list[dict[str, object]] = []
+        while True:
+            response = operation(**request)
             items.extend(response.get("Items", []))
-        return [
-            self._account_from_item(self._deserialize_map(item)) for item in items
-        ]
+            last_key = response.get("LastEvaluatedKey")
+            if not last_key:
+                return [
+                    self._account_from_item(self._deserialize_map(item))
+                    for item in items
+                ]
+            request["ExclusiveStartKey"] = last_key
 
     def rename_portfolio(self, portfolio_id: str, name: str) -> PortfolioAccount:
         if not isinstance(name, str) or not name.strip():
             raise ValidationError("portfolio name is required")
+        current = self.get_portfolio(portfolio_id)
         try:
             self.client.update_item(
                 TableName=self.portfolios_table,
                 Key={"portfolio_id": {"S": portfolio_id}},
-                UpdateExpression="SET #name = :name",
-                ExpressionAttributeNames={"#name": "name"},
-                ExpressionAttributeValues={":name": {"S": name.strip()}},
-                ConditionExpression="attribute_exists(portfolio_id)",
+                UpdateExpression="SET #name = :name, #version = :next_version",
+                ExpressionAttributeNames={"#name": "name", "#version": "version"},
+                ExpressionAttributeValues={
+                    ":name": {"S": name.strip()},
+                    ":expected_version": self._serializer.serialize(current.version),
+                    ":next_version": self._serializer.serialize(current.version + 1),
+                },
+                ConditionExpression=(
+                    "attribute_exists(portfolio_id) AND #version = :expected_version"
+                ),
             )
         except ClientError as error:
             if error.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
-                raise KeyError(portfolio_id) from error
+                raise ConcurrentPortfolioUpdate(
+                    "portfolio changed during rename; retry the update"
+                ) from error
             raise
         return self.get_portfolio(portfolio_id)
 
@@ -334,10 +362,13 @@ class DynamoDBPortfolioAccountRepository:
                 TableName=self.portfolios_table,
                 Key={"portfolio_id": {"S": portfolio_id}},
                 ConditionExpression=(
-                    "attribute_exists(portfolio_id) AND #version = :zero "
+                    "attribute_exists(portfolio_id) AND "
+                    "((attribute_not_exists(#transaction_count) AND #version = :zero) "
+                    "OR #transaction_count = :zero) "
                     "AND size(#holdings) = :zero"
                 ),
                 ExpressionAttributeNames={
+                    "#transaction_count": "transaction_count",
                     "#version": "version",
                     "#holdings": "holdings",
                 },
@@ -417,12 +448,13 @@ class DynamoDBPortfolioAccountRepository:
                             "Key": {"portfolio_id": {"S": transaction.portfolio_id}},
                             "UpdateExpression": (
                                 "SET #cash = :cash, #holdings = :holdings, "
-                                "#version = :next_version"
+                                "#version = :next_version ADD #transaction_count :one"
                             ),
                             "ExpressionAttributeNames": {
                                 "#cash": "cash_balance",
                                 "#holdings": "holdings",
                                 "#version": "version",
+                                "#transaction_count": "transaction_count",
                             },
                             "ExpressionAttributeValues": {
                                 ":cash": self._serializer.serialize(next_cash),
@@ -435,6 +467,7 @@ class DynamoDBPortfolioAccountRepository:
                                 ":next_version": self._serializer.serialize(
                                     account.version + 1
                                 ),
+                                ":one": self._serializer.serialize(1),
                             },
                             "ConditionExpression": (
                                 "attribute_exists(portfolio_id) AND "

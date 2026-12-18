@@ -41,8 +41,11 @@ flowchart TD
 - **TV1 — Trần Biểu Hương (24110088):** portfolio transaction ledger,
   cost-basis accounting, valuation and analytics.
 - **TV2 — Ngô Trần Ngân Đô (24110234):** market data and price alerts. The
-  `feature/market-alert` branch currently contains only the shared foundation
-  commit; no TV2 implementation commit was found in the fetched history.
+  latest TV2 work visible in the local remote-tracking `main` includes market
+  data providers and LatestPrices persistence. `feature/market-alert` still
+  points at the shared foundation in the last fetched refs; see `main` for TV2
+  implementation. Local fetch was blocked by `.git` permissions, so remote
+  freshness is unverified.
 
 TV2 owns `LatestPrices`, alert rules, collection, and notifications. TV1 reads
 market prices only through an adapter boundary. TV1 changes on this branch do
@@ -122,9 +125,10 @@ Run the full test suite and Python compilation checks from the repository root.
 .\.venv\Scripts\python.exe -m compileall -q backend tests scripts
 ```
 
-The current Windows run completed **97 tests passed, 0 failed**, and
-`compileall` and `pip check` passed. Re-run the commands to reproduce; saved
-outputs are in `evidence/week-1/`. The tests use local fakes and synthetic
+The latest local Windows run on 2026-12-18 completed **115 tests passed,
+0 failed**; branch coverage is 78% for `backend/portfolio/*`. `compileall`,
+`pip check` and `git diff --check` passed. Updated run details are in
+`evidence/week-2/` and `evidence/week-3/`. Tests use local fakes and synthetic
 data. They do not represent AWS integration or empirical market performance.
 
 ## Evidence and Technical Reports
@@ -134,6 +138,9 @@ data. They do not represent AWS integration or empirical market performance.
 - [Week 1 progress](evidence/week-1/WEEK_1_PROGRESS.md)
 - [Technical audit](evidence/week-1/TECHNICAL_AUDIT.md)
 - [TV1 handover](docs/HANDOVER_TV1.md)
+- [Portfolio DynamoDB schema](docs/contracts/PORTFOLIO_DYNAMODB.md)
+- [Portfolio API and deployment](docs/contracts/PORTFOLIO_API.md)
+- [Learner Lab deployment guide](docs/PORTFOLIO_AWS_DEPLOYMENT.md)
 - [Week 2 TV2 Alert Engine handover](docs/HANDOVER_TV2.md)
 - [TV1 technical audit](docs/reports/TV1_TECHNICAL_AUDIT.md)
 - [Shared data contract](docs/contracts/DATA_CONTRACT.md)
@@ -141,13 +148,17 @@ data. They do not represent AWS integration or empirical market performance.
 
 ## Integration status
 
-- Verify configured API Gateway routes and authorizer when wiring the Lambda.
-- Agree/migrate the TV1 aggregate attributes and verify atomic behavior with
+- `infrastructure/portfolio.yaml`, API/snapshot Lambda entry points, the
+  portfolio read adapter, and React/Vite dashboard are prepared locally; SAM,
+  frontend build and AWS deployment have not been validated in this environment.
+- Verify API Gateway routes/authorizer and required LabRole permissions in an
+  approved test stack.
+- Review the additive owner GSI and transaction-count attribute before
+  migrating any existing table; run transaction/concurrency checks against
   DynamoDB Local or an approved AWS test table.
-- Agree snapshot cadence, cash-flow treatment, and market-price freshness
-  with TV2, then connect the LatestPrices adapter.
-- Run the pinned environment on Ubuntu and add integration/CI coverage.
-- Deploy only after infrastructure and cloud-readiness review.
+- Agree snapshot cadence, cash-flow treatment and freshness limits with TV2;
+  run a live LatestPrices read and cross-branch adapter contract test.
+- Run locked dependency and frontend builds on CI/Linux before release.
 
 No real trading, foreign-exchange conversion, deposits/withdrawals, AWS
 deployment, or TV2 alert functionality is claimed as complete.

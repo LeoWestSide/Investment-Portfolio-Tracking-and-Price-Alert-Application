@@ -17,10 +17,34 @@ semantics, ledger, portfolio authorization source, and the Portfolio
 integration/read adapter contract. Alert evaluation must read Portfolio and
 LatestPrices only; it must never mutate those TV1/market quote records.
 
-Current local portfolio integration exposes `get_portfolio(portfolio_id)`;
-`PortfolioAccount.owner_id` can be absent for legacy/local records. For a
-portfolio-scoped alert, fail closed if the record/owner is missing or owner
-does not match the rule principal. Cross-service IAM/API wiring is not present.
+TV1 now provides a read-only source adapter in
+`backend/portfolio/read_adapter.py`. Construct
+`PortfolioReadAdapter(repository)` using the TV1 DynamoDB account repository,
+then call:
+
+```python
+view = adapter.get_portfolio(owner_id=rule.owner_id,
+                             portfolio_id=rule.portfolio_id)
+holding = adapter.get_holding(owner_id=rule.owner_id,
+                             portfolio_id=rule.portfolio_id,
+                             asset_id=rule.asset_id)
+```
+
+The portfolio view returns only `portfolio_id`, currency, and open asset IDs.
+The holding view returns quantity and currency; average cost and remaining
+basis are omitted unless a trusted caller explicitly requests
+`include_cost_basis=True`. Missing portfolio, missing/incorrect owner, or
+missing open holding all raise the same `PortfolioReadDenied` exception.
+Legacy records without `owner_id` therefore fail closed.
+
+This is a Python integration component, not a deployed cross-service endpoint.
+TV2 must bring the adapter and matching TV1 repository code into its build
+after branch integration. A separate TV2 execution role should receive only
+`dynamodb:GetItem` on the TV1 Portfolios table (no Query/Scan/Put/Update/Delete)
+and use an authenticated rule's persisted `owner_id`; this remains a table
+read permission and relies on the adapter's owner check. Do not deploy or add
+an HTTP route to TV2's source tree as part of TV1 changes. No AWS IAM wiring or
+live cross-service test has been performed.
 
 ## Key proposed decisions
 
@@ -52,9 +76,33 @@ not expand the Portfolio or LatestPrices schemas to solve alert needs.
 
 ## Review and verification
 
-The handover was prepared against `backend/portfolio/`,
-`backend/market_data/`, `backend/alerts/`, `tests/test_data_contract.py`,
-`tests/fixtures/latest_prices.json`, `docs/contracts/API_CONTRACT.md`,
-`README.md`, and the week-1 reports/evidence. The full 97-test suite passed
-after the documentation update. Command and result are recorded in
-`evidence/week-2/VERIFICATION.md`.
+The local branch currently contains the TV1 adapter and contract tests. The
+last available `origin/main` ref contains TV2 market-data/LatestPrices commits
+through `c9ced4e`, but not the Alert Engine commit hash listed in the later
+execution brief. Fetch and inspect that commit before integrating. Latest
+local test evidence is in `evidence/week-2/` and `evidence/week-3/`; all
+adapter tests are local in-memory tests, not AWS cross-service tests.
+
+## Compatibility check against the available TV2 `main` snapshot
+
+The source visible at the last local `origin/main` ref has
+`backend/storage/latest_prices_repo.py`, `backend/market_data/normalizer.py`,
+and `backend/market_data/freshness_validator.py`. Its writer validates the
+shared required LatestPrices fields, persists `price` as `Decimal`, and
+requires `currency == USD`. The crypto normalizer preserves provider pair
+symbols such as `BTCUSDT` while using canonical `asset_id` such as
+`crypto:BTC`. TV1's reader therefore accepts the normalized provider suffixes
+used by that TV2 source, still reads by canonical partition key, requires USD,
+and independently checks UTC/future/stale timestamp constraints. Do not
+replace the shared `symbol` field with a client-provided alias or identify an
+asset by symbol alone.
+
+That snapshot's LatestPrices `get_price` does a base-table GetItem but does
+not request strong consistency; TV1's reader requests `ConsistentRead=True`.
+TV2's freshness helper currently has 300-second crypto and 900-second stock
+constants and a market-open switch, while the shared contract leaves the
+deployment thresholds/calendar unresolved. The TV1 SAM template makes stock
+and crypto ages required deployment parameters with no defaults; agree the
+values with TV2 before deployment. The user-supplied newer TV2 commit and
+Alert Engine source could not be fetched in this workspace, so this review is
+limited to the older `origin/main` ref above.

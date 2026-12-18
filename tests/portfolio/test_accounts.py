@@ -96,6 +96,25 @@ def test_concurrent_in_memory_sells_are_serialized_by_portfolio_lock():
     assert portfolio.version == 6
 
 
+def test_concurrent_in_memory_buys_never_spend_cash_twice():
+    service = PortfolioService(InMemoryPortfolioAccountRepository())
+    service.create_portfolio("p1", "Test", initial_cash=Decimal("100"))
+
+    def buy(index: int) -> bool:
+        try:
+            service.create_transaction(trade(f"buy-{index}", "BUY", "6", "10"))
+            return True
+        except InsufficientCashError:
+            return False
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        accepted = list(pool.map(buy, range(2)))
+    account = service.get_portfolio("p1")
+    assert sum(accepted) == 1
+    assert account.cash_balance == Decimal("40")
+    assert account.holdings["stock:AAPL"].quantity == Decimal("6")
+
+
 class FakeLowLevelClient:
     def __init__(self, *, transaction_item=None, transact_error=None):
         serializer = TypeSerializer()
@@ -114,6 +133,7 @@ class FakeLowLevelClient:
         self.transact_error = transact_error
         self.transact_request = None
         self.delete_request = None
+        self.query_requests = []
 
     def put_item(self, *, TableName, Item, ConditionExpression):
         self.portfolio_item = Item
@@ -125,6 +145,7 @@ class FakeLowLevelClient:
         return {"Item": self.transaction_item} if self.transaction_item else {}
 
     def query(self, **kwargs):
+        self.query_requests.append(kwargs)
         return {"Items": []}
 
     def transact_write_items(self, *, TransactItems):
@@ -137,6 +158,8 @@ class FakeLowLevelClient:
 
     def update_item(self, *, TableName, Key, ExpressionAttributeValues, **kwargs):
         self.portfolio_item["name"] = {"S": ExpressionAttributeValues[":name"]["S"]}
+        if ":next_version" in ExpressionAttributeValues:
+            self.portfolio_item["version"] = ExpressionAttributeValues[":next_version"]
 
     def delete_item(self, **kwargs):
         self.delete_request = kwargs
@@ -153,8 +176,26 @@ def test_dynamodb_portfolio_crud_uses_contract_key_and_safe_delete_condition():
     assert repository.rename_portfolio("new", "Renamed").name == "Renamed"
     assert [account.portfolio_id for account in repository.list_portfolios()] == ["new"]
     repository.delete_portfolio("new")
-    assert "#version = :zero" in client.delete_request["ConditionExpression"]
+    assert "#transaction_count = :zero" in client.delete_request["ConditionExpression"]
     assert "size(#holdings) = :zero" in client.delete_request["ConditionExpression"]
+
+
+def test_owner_portfolio_list_uses_gsi_query_not_table_scan():
+    client = FakeLowLevelClient()
+    repository = DynamoDBPortfolioAccountRepository(client)
+    assert repository.list_portfolios(owner_id="alice") == []
+    assert client.query_requests[0]["IndexName"] == "OwnerPortfoliosIndex"
+    assert client.query_requests[0]["ExpressionAttributeValues"] == {":owner": {"S": "alice"}}
+
+
+def test_renaming_increments_version_and_does_not_block_empty_portfolio_delete():
+    client = FakeLowLevelClient()
+    repository = DynamoDBPortfolioAccountRepository(client)
+    repository.create_portfolio("p1", "Before", owner_id="alice")
+    renamed = repository.rename_portfolio("p1", "After")
+    assert renamed.version == 1
+    repository.delete_portfolio("p1")
+    assert "attribute_not_exists(#transaction_count)" in client.delete_request["ConditionExpression"]
 
 
 def test_dynamodb_trade_uses_atomic_ledger_put_and_portfolio_version_guard():
