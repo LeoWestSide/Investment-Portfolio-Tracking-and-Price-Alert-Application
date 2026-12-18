@@ -8,8 +8,9 @@ API; it does not adopt existing tables or touch TV2 resources.
 
 - AWS CLI and AWS SAM CLI installed on Windows (this workspace used current-user
   AWS CLI and temporary Node/SAM tool environments).
-- Docker Desktop running if using `scripts/build_portfolio_stack.ps1`'s default
-  container mode. This workspace lacks Docker; its `sam build` ran local mode.
+- Docker Desktop only if invoking
+  `scripts/build_portfolio_stack.ps1 -UseContainer`. The default is the local
+  builder; this workspace lacks Docker.
 - An active Learner Lab session, existing LabRole ARN and existing Cognito user
   pool ARN. No IAM user/role or identity pool is created by this stack.
 - Confirm `us-east-1` or `us-west-2` with the group.
@@ -34,7 +35,8 @@ Simulation requires `iam:SimulatePrincipalPolicy`; a denied/unavailable
 simulation is reported as unverified rather than treated as permission to
 deploy.
 
-On 2026-12-18, `sam validate --lint` and local `sam build` passed. The local
+On 2026-12-18, `sam validate --lint` and
+`scripts/build_portfolio_stack.ps1` in local mode passed. The local
 builder emitted Linux `.so` dependencies for the Lambda artifact, but no
 container invoke or Lambda runtime execution was tested. Do not treat this as
 an AWS deployment check.

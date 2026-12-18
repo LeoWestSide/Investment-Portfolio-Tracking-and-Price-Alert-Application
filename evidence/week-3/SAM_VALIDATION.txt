@@ -15,6 +15,12 @@ Output:
   Build Succeeded
   Built Artifacts: .aws-sam\build
 
+The wrapper `scripts/build_portfolio_stack.ps1` was also run after making
+local builder mode the default; it returned `Build Succeeded`. The wrapper's
+run displayed SAM's telemetry notice because telemetry was not disabled in
+that PowerShell process. Earlier validate/build commands used a TEMP config
+directory and `SAM_CLI_TELEMETRY=0`.
+
 No `sam deploy`, `sam sync`, or CloudFormation changeset was run. Docker was
 not installed, so no container invoke was run. The built dependency artifacts
 included Linux `.so` extension files; this is a package inspection only, not

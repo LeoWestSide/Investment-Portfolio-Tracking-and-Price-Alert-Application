@@ -1,6 +1,6 @@
 param(
   [string]$Template = "infrastructure/portfolio.yaml",
-  [switch]$UseContainer = $true
+  [switch]$UseContainer
 )
 $ErrorActionPreference = "Stop"
 $sam = Get-Command sam -ErrorAction SilentlyContinue
