@@ -8,6 +8,8 @@ venv/
 .coverage
 .coverage.*
 htmlcov/
+/coverage.xml
+*.tsbuildinfo
 
 # Secrets
 .env

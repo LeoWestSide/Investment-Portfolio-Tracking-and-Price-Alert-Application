@@ -1,19 +1,18 @@
 # TV1 week 2/week 3 implementation status
 
 This is a source-level status against the execution brief. “Implemented” below
-means code or documentation exists locally; only the Python unit tests listed
-in `VERIFICATION.md` were executed. No AWS resource or frontend build was
-verified.
+means code or documentation exists locally; Python tests and a frontend build
+were run as recorded in `VERIFICATION.md`. No AWS resources were deployed.
 
 | Work item | Local status | Evidence | Remaining acceptance work |
 |---|---|---|---|
-| M1.1 portfolio schema/ownership and deployment definition | Partial | `docs/contracts/PORTFOLIO_DYNAMODB.md`, `infrastructure/portfolio.yaml` | SAM validate/build, deployment review, real table migration/permissions |
-| M1.2 CRUD, ledger, WAC/P&L, atomic writes/OCC | Partial | `backend/portfolio/accounts.py`, `service.py`; tests in `tests/portfolio/` | DynamoDB Local/AWS transaction and contention tests; error/retry semantics review |
-| M1.3 authenticated API Lambda | Partial | `backend/portfolio/api.py`, `lambda_handlers.py`, `docs/contracts/PORTFOLIO_API.md` | Deploy and verify Cognito/API Gateway routes, CORS, authorizer claims, logs |
-| M1.4 read-only LatestPrices adapter | Partial | `backend/portfolio/latest_prices.py`; `test_latest_prices.py` | Verify against deployed TV2 table/IAM, agreed currency and freshness parameters |
-| M1.5 snapshots/scheduler | Partial | `backend/portfolio/snapshots.py`, `lambda_handlers.py`, SAM schedule | SAM validation and deployed schedule, retries, pagination, snapshot idempotency checks |
-| M1.6 portfolio UI | Partial | `frontend/portfolio/` | Install dependencies, build, browser/accessibility/API integration verification |
-| M1.7 AWS IaC/readiness scripts | Partial | `infrastructure/portfolio.yaml`, `scripts/*portfolio*.ps1` | SAM/CloudFormation validation, LabRole permission check, approved deploy and smoke test |
+| M1.1 portfolio schema/ownership and deployment definition | Implemented locally; CloudFormation not deployed | `docs/contracts/PORTFOLIO_DYNAMODB.md`, `infrastructure/portfolio.yaml`; SAM lint/build pass | Confirm LabRole policy, table naming/migration, deploy and inspect resources |
+| M1.2 CRUD, ledger, WAC/P&L, atomic writes/OCC | Implemented and locally tested | `backend/portfolio/accounts.py`, `service.py`; 120 tests pass | AWS/DynamoDB transaction and contention tests; coverage gaps include account repository paths |
+| M1.3 authenticated API Lambda | Implemented and handler-tested | `backend/portfolio/api.py`, `lambda_handlers.py`; cross-user route test | Deploy and verify Cognito/API Gateway, CORS, authorizer, and logs end-to-end |
+| M1.4 read-only LatestPrices adapter | Implemented and fake-tested | `backend/portfolio/latest_prices.py`, `test_latest_prices.py` | Verify table name/schema/IAM and freshness policy with live TV2 data |
+| M1.5 snapshots/scheduler | Implemented locally; schedule not deployed | `backend/portfolio/snapshots.py`, `lambda_handlers.py`; SAM lint/build pass | Verify schedule/retry behavior and snapshot idempotency on AWS |
+| M1.6 portfolio UI | Implemented; production build passes | `frontend/portfolio/`; `npm ci` and `npm run build` pass | Browser, accessibility and deployed API integration verification |
+| M1.7 AWS IaC/readiness scripts | SAM template validates/builds; AWS readiness blocked | `infrastructure/portfolio.yaml`, `scripts/*portfolio*.ps1` | Inspect actual LabRole boundary, AWS credentials, deploy approval and smoke test |
 | TV2 read-only Portfolio adapter | Partial | `backend/portfolio/read_adapter.py`, `docs/HANDOVER_TV2.md`, unit tests | Integrate branch, grant scoped `GetItem`, test against TV1-owned table |
 | AlertRules/AlertHistory and Alert Engine | Not implemented by TV1 | Proposal in `docs/contracts/DATA_CONTRACT.md` | TV2 must confirm unresolved choices and implement its owned functionality |
 
@@ -32,10 +31,10 @@ query AWS. See `VERIFICATION.md` for tool limits and exact test evidence.
 
 At fetch time `origin/main` did not contain the TV1 Portfolio implementation:
 its `backend/portfolio/` tree contained only `__init__.py`, and
-`tests/portfolio/` contained only `.gitkeep`. TV1's portfolio commits from
-week 1 through `a2e535d` are pushed on `feature/portfolio` but are not
+`tests/portfolio/` contained only `.gitkeep`. TV1's portfolio commits through
+`c653840` were pushed on `feature/portfolio` but are not
 ancestors of `origin/main`. The fetched refs had diverged from the common
-foundation by 10 commits on `main` and 11 on `feature/portfolio`. The source
+foundation by 10 commits on `main` and 12 on `feature/portfolio`. The source
 diff includes 95 changed/added files (9,948 insertions, 109 deletions), so
 integration requires an explicit review/merge; none was performed.
 

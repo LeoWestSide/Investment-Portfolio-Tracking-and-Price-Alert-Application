@@ -187,7 +187,10 @@ integration tests.
 Latest portfolio source coverage: **83% combined statement/branch coverage**,
 with 83 tests passing in the coverage run. This figure is from
 `docs/evidence/M1_FINAL/coverage_report.txt`, regenerated immediately before
-staging this handover.
+staging this handover and describes that historical M1 run. The 2026-12-18
+week-3 verification is 120 passed with **78% current coverage** for
+`backend/portfolio/*`; API and Lambda handler coverage remain lower at 71% and
+48%. See `evidence/week-3/COVERAGE_REPORT.txt` for the current detail.
 
 ### Financial smoke test (actual service + in-memory repository)
 

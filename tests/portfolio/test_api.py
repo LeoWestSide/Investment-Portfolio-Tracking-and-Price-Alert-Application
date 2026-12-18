@@ -54,6 +54,32 @@ def test_portfolio_api_requires_authorizer_and_implements_owned_crud():
     assert api(event("DELETE", "/portfolios/p1"))["statusCode"] == 204
 
 
+def test_every_portfolio_subroute_fails_closed_for_a_different_principal():
+    api, _ = app()
+    created = api(event("POST", "/portfolios", body={
+        "portfolio_id": "private-p1", "name": "Private", "initial_cash": 100,
+    }))
+    assert created["statusCode"] == 201
+
+    for method, path, body in (
+        ("PATCH", "/portfolios/private-p1", {"name": "Stolen"}),
+        ("DELETE", "/portfolios/private-p1", None),
+        ("GET", "/portfolios/private-p1/transactions", None),
+        ("GET", "/portfolios/private-p1/pnl", None),
+        ("GET", "/portfolios/private-p1/performance", None),
+    ):
+        response = api(event(method, path, owner="mallory", body=body))
+        assert response["statusCode"] == 403, (method, path, response)
+        assert "private-p1" not in response["body"]
+
+    trade = event("POST", "/transactions", owner="mallory", body={
+        "portfolio_id": "private-p1", "transaction_id": "unauthorized-trade",
+        "asset_id": "stock:AAPL", "transaction_type": "BUY",
+        "quantity": "1", "unit_price": "10",
+    })
+    assert api(trade)["statusCode"] == 403
+
+
 def test_transaction_api_validates_and_maps_duplicate_oversell_and_unknown_routes():
     api, _ = app()
     api(event("POST", "/portfolios", body={

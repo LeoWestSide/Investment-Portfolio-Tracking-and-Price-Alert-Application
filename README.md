@@ -125,9 +125,10 @@ Run the full test suite and Python compilation checks from the repository root.
 .\.venv\Scripts\python.exe -m compileall -q backend tests scripts
 ```
 
-The latest local Windows run on 2026-12-18 completed **115 tests passed,
+The latest local Windows run on 2026-12-18 completed **120 tests passed,
 0 failed**; branch coverage is 78% for `backend/portfolio/*`. `compileall`,
-`pip check` and `git diff --check` passed. Updated run details are in
+`pip check`, `git diff --check`, `sam validate --lint`, and `sam build` passed.
+`npm ci` and `npm run build` passed. Updated run details are in
 `evidence/week-2/` and `evidence/week-3/`. Tests use local fakes and synthetic
 data. They do not represent AWS integration or empirical market performance.
 
@@ -149,8 +150,9 @@ data. They do not represent AWS integration or empirical market performance.
 ## Integration status
 
 - `infrastructure/portfolio.yaml`, API/snapshot Lambda entry points, the
-  portfolio read adapter, and React/Vite dashboard are prepared locally; SAM,
-  frontend build and AWS deployment have not been validated in this environment.
+  portfolio read adapter, and React/Vite dashboard are implemented; SAM lint,
+  local build, and frontend production build pass. No AWS deployment or live
+  integration has been performed.
 - Verify API Gateway routes/authorizer and required LabRole permissions in an
   approved test stack.
 - Review the additive owner GSI and transaction-count attribute before

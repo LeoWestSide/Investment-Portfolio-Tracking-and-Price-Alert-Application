@@ -1,0 +1,22 @@
+Command: npm ci
+Working directory: frontend/portfolio
+Runtime: Node.js v26.15.1 LTS, npm 11.21.3
+Exit code: 0
+Result: 72 packages added; audit reported 0 vulnerabilities.
+Warning: npm reported that esbuild's postinstall script was not approved by
+the installed npm policy. The production build below succeeded using the
+platform binary package.
+
+Command: npm run build
+Exit code: 0
+Result:
+  vite v7.3.8 building client environment for production...
+  ✓ 34 modules transformed.
+  dist/index.html                  0.46 kB │ gzip:   0.30 kB
+  dist/assets/index-VU60RfIR.css  15.35 kB │ gzip:   4.03 kB
+  dist/assets/index-DqKXmXge.js  431.20 kB │ gzip: 141.06 kB
+  ✓ built in 2.44s
+
+The first TypeScript build exposed a Chart.js tooltip type error because
+`parsed.y` may be null. The callback now handles null as zero; the successful
+build result above is after that fix. No browser test was run.

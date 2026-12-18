@@ -56,6 +56,9 @@ Parameters:
     Default: DISABLED
     AllowedValues: [ENABLED, DISABLED]
 
+Conditions:
+  EnablePortfolioTablePitr: !Equals [!Ref EnablePointInTimeRecovery, ENABLED]
+
 Globals:
   Function:
     Runtime: python3.12
@@ -117,22 +120,22 @@ Resources:
           Properties: { RestApiId: !Ref PortfolioApi, Path: /portfolios, Method: POST }
         RenamePortfolio:
           Type: Api
-          Properties: { RestApiId: !Ref PortfolioApi, Path: /portfolios/{id}, Method: PATCH }
+          Properties: { RestApiId: !Ref PortfolioApi, Path: "/portfolios/{id}", Method: PATCH }
         DeletePortfolio:
           Type: Api
-          Properties: { RestApiId: !Ref PortfolioApi, Path: /portfolios/{id}, Method: DELETE }
+          Properties: { RestApiId: !Ref PortfolioApi, Path: "/portfolios/{id}", Method: DELETE }
         CreateTransaction:
           Type: Api
           Properties: { RestApiId: !Ref PortfolioApi, Path: /transactions, Method: POST }
         ListTransactions:
           Type: Api
-          Properties: { RestApiId: !Ref PortfolioApi, Path: /portfolios/{id}/transactions, Method: GET }
+          Properties: { RestApiId: !Ref PortfolioApi, Path: "/portfolios/{id}/transactions", Method: GET }
         PortfolioPnl:
           Type: Api
-          Properties: { RestApiId: !Ref PortfolioApi, Path: /portfolios/{id}/pnl, Method: GET }
+          Properties: { RestApiId: !Ref PortfolioApi, Path: "/portfolios/{id}/pnl", Method: GET }
         PortfolioPerformance:
           Type: Api
-          Properties: { RestApiId: !Ref PortfolioApi, Path: /portfolios/{id}/performance, Method: GET }
+          Properties: { RestApiId: !Ref PortfolioApi, Path: "/portfolios/{id}/performance", Method: GET }
 
   PortfolioSnapshotFunction:
     Type: AWS::Serverless::Function
@@ -173,12 +176,13 @@ Resources:
             - { AttributeName: owner_id, KeyType: HASH }
             - { AttributeName: owner_portfolio_sort, KeyType: RANGE }
           Projection: { ProjectionType: ALL }
-      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: !Equals [!Ref EnablePointInTimeRecovery, ENABLED] }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [EnablePortfolioTablePitr, true, false]
       SSESpecification: { SSEEnabled: true }
       Tags:
-        Project: InvestmentPortfolio
-        Owner: TV1
-        Environment: !Ref Environment
+        - { Key: Project, Value: InvestmentPortfolio }
+        - { Key: Owner, Value: TV1 }
+        - { Key: Environment, Value: !Ref Environment }
 
   TransactionsTable:
     Type: AWS::DynamoDB::Table
@@ -193,12 +197,13 @@ Resources:
       KeySchema:
         - { AttributeName: portfolio_id, KeyType: HASH }
         - { AttributeName: transaction_id, KeyType: RANGE }
-      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: !Equals [!Ref EnablePointInTimeRecovery, ENABLED] }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [EnablePortfolioTablePitr, true, false]
       SSESpecification: { SSEEnabled: true }
       Tags:
-        Project: InvestmentPortfolio
-        Owner: TV1
-        Environment: !Ref Environment
+        - { Key: Project, Value: InvestmentPortfolio }
+        - { Key: Owner, Value: TV1 }
+        - { Key: Environment, Value: !Ref Environment }
 
   PortfolioSnapshotsTable:
     Type: AWS::DynamoDB::Table
@@ -213,16 +218,18 @@ Resources:
       KeySchema:
         - { AttributeName: portfolio_id, KeyType: HASH }
         - { AttributeName: timestamp, KeyType: RANGE }
-      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: !Equals [!Ref EnablePointInTimeRecovery, ENABLED] }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [EnablePortfolioTablePitr, true, false]
       SSESpecification: { SSEEnabled: true }
       Tags:
-        Project: InvestmentPortfolio
-        Owner: TV1
-        Environment: !Ref Environment
+        - { Key: Project, Value: InvestmentPortfolio }
+        - { Key: Owner, Value: TV1 }
+        - { Key: Environment, Value: !Ref Environment }
 
   PortfolioApiLogGroup:
     Type: AWS::Logs::LogGroup
     DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-PortfolioApiFunction'
       RetentionInDays: !Ref LogRetentionDays
@@ -234,6 +241,7 @@ Resources:
   PortfolioSnapshotLogGroup:
     Type: AWS::Logs::LogGroup
     DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-PortfolioSnapshotFunction'
       RetentionInDays: !Ref LogRetentionDays

@@ -127,6 +127,14 @@ TV2's freshness helper currently has 300-second crypto and 900-second stock
 constants and a market-open switch, while the shared contract leaves the
 deployment thresholds/calendar unresolved. The TV1 SAM template makes stock
 and crypto ages required deployment parameters with no defaults; agree the
-values with TV2 before deployment. The user-supplied newer TV2 commit and
-Alert Engine source could not be fetched in this workspace, so this review is
-limited to the older `origin/main` ref above.
+values with TV2 before deployment.
+
+The most recent fetch inspected `origin/main` at
+`50a7efb209ae7d12076988c4a8a79c875a0c7d47` and
+`origin/feature/market-alert` at
+`69480a76007e2e310cf0b69b28d7fbfb32936472`. The former contains a
+transactional evaluator; the latter contains the scheduled evaluator and
+current TV2 contract-status notes. Those notes identify the Portfolio adapter,
+Alert CRUD API, owner-index GSIs, and live alert-table integration as
+unfinished. See `evidence/week-3/INTEGRATION_STATUS.md` for details and
+remaining choices.

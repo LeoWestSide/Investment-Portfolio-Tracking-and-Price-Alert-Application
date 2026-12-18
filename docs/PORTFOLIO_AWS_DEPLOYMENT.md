@@ -6,9 +6,10 @@ API; it does not adopt existing tables or touch TV2 resources.
 
 ## Prerequisites
 
-- AWS CLI and AWS SAM CLI installed on Windows.
-- Docker Desktop running: `scripts/build_portfolio_stack.ps1` uses the Linux
-  container build so dependencies match Lambda rather than Windows.
+- AWS CLI and AWS SAM CLI installed on Windows (this workspace used current-user
+  AWS CLI and temporary Node/SAM tool environments).
+- Docker Desktop running if using `scripts/build_portfolio_stack.ps1`'s default
+  container mode. This workspace lacks Docker; its `sam build` ran local mode.
 - An active Learner Lab session, existing LabRole ARN and existing Cognito user
   pool ARN. No IAM user/role or identity pool is created by this stack.
 - Confirm `us-east-1` or `us-west-2` with the group.
@@ -22,13 +23,21 @@ API; it does not adopt existing tables or touch TV2 resources.
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m compileall -q backend tests scripts
 .\.venv\Scripts\python.exe -m pip check
+.\scripts\check_portfolio_aws_readiness.ps1 -Region us-east-1
 .\scripts\validate_portfolio_stack.ps1
 .\scripts\build_portfolio_stack.ps1
 ```
 
-The SAM validation/build commands have not run in this environment because
-SAM CLI and Docker are unavailable. `--use-container` is important for
-NumPy/Pandas Linux wheels; do not package Windows wheels for Lambda.
+The readiness script makes read-only STS and, when role/table parameters are
+supplied, IAM policy-simulation calls. It suppresses caller identity details.
+Simulation requires `iam:SimulatePrincipalPolicy`; a denied/unavailable
+simulation is reported as unverified rather than treated as permission to
+deploy.
+
+On 2026-12-18, `sam validate --lint` and local `sam build` passed. The local
+builder emitted Linux `.so` dependencies for the Lambda artifact, but no
+container invoke or Lambda runtime execution was tested. Do not treat this as
+an AWS deployment check.
 
 ## Deploy review
 
@@ -96,12 +105,18 @@ and error category. They omit principal IDs, portfolio IDs, prices, quantities,
 tokens and exception details. The API authorizer requires the supplied existing
 Cognito user pool. CloudWatch LogGroup resources use the configured retention.
 
-## Read-only LabRole permissions
+## Existing LabRole permissions
 
-Attach only to the already-existing LabRole, constrained to stack ARNs:
+The template attaches the existing LabRole to both Lambda functions; it does
+not create IAM resources or inline policies. Before deployment, verify that
+the existing role allows only the actions below on the stack's exact table,
+GSI, and log-group ARNs. Both functions share this role and receive the
+combined permission set. Separate function roles require separately approved
+existing execution roles.
 
 - TV1 Portfolios: `GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `Query`,
-  `Scan` (Scan is only for the scheduled all-portfolio snapshot job).
+  `Scan` (only for the scheduled all-portfolio snapshot job), and
+  `TransactWriteItems` (the atomic trade transaction touches this table).
 - TV1 Transactions: `GetItem`, `PutItem`, `Query`, `TransactWriteItems`.
 - TV1 PortfolioSnapshots: `PutItem`, `Query`.
 - Existing TV2 LatestPrices: `GetItem` only.
@@ -110,3 +125,16 @@ Attach only to the already-existing LabRole, constrained to stack ARNs:
 The role must not get write permissions on LatestPrices, AlertRules or
 AlertHistory. Check the actual Learner Lab permission boundary before deploy;
 do not add IAM roles/users to work around a denied action.
+
+## Optional memory-profile benchmark
+
+After separately approved deployments with memory sizes 128, 256 and 512 MB,
+provide the three API URLs to `scripts/benchmark_portfolio_memory.ps1`. It
+first verifies each named Lambda function's configured memory using the
+operator's read-only `lambda:GetFunctionConfiguration` permission, then records
+client-observed p50/p95 latency and request failures. Add
+`-IncludeCloudWatchInit` to read `Init Duration` samples from the three
+functions' CloudWatch log groups for the previous 24 hours; that read needs
+`logs:FilterLogEvents`. Init samples are summarized independently and are not
+correlated with individual HTTP requests. The script does not deploy stacks
+or change Lambda memory settings.
