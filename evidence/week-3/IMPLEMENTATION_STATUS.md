@@ -27,12 +27,22 @@ verified.
 - The read adapter denies missing portfolios, absent/wrong owners, and absent
   holdings. It is a Python library component, not a deployed cross-service
   endpoint; IAM and cross-service runtime access remain unfinished.
-- The local `origin/main` snapshot has market data and LatestPrices code but
-  no Alert Engine implementation. The later TV2 hash cited in the user's
-  brief is absent from local Git objects and could not be fetched here.
-- The Alert contract remains proposed. GSI names/projections, false-to-true
-  durable cursor, cooldown defaults, retention/TTL, market freshness policy,
-  retry/DLQ policy, reset API, and adapter/IAM integration need agreement.
+- Fetch after the TV1 push confirmed `origin/main` at
+  `50a7efb209ae7d12076988c4a8a79c875a0c7d47` and
+  `origin/feature/market-alert` at
+  `69480a76007e2e310cf0b69b28d7fbfb32936472`. Main now contains a
+  transactional evaluator and alert repositories/state machine with tests;
+  the market-alert branch adds a scheduled evaluator. The branch contract
+  reports the Alert API and live AlertRules/AlertHistory integration as
+  unfinished, its repository still uses `scan()` rather than the proposed
+  owner GSI, and portfolio ownership/holding checks are blocked on the TV1
+  adapter.
+- The branch contract adds `condition_met` as the false-to-true cursor. GSI
+  names/projections, cooldown defaults, retention/TTL, market freshness
+  policy, retry/DLQ policy, reset API, and adapter/IAM integration still need
+  agreement. Main's event creation uses a generated `event_id`; its history
+  schema/API should be checked for the stable `idempotency_key` required by
+  the shared contract before relying on cross-invocation deduplication.
 
 No cloud acceptance item is marked complete. The local Python suite passes,
 but it uses in-memory/fake clients for the new integration paths.

@@ -76,12 +76,36 @@ not expand the Portfolio or LatestPrices schemas to solve alert needs.
 
 ## Review and verification
 
-The local branch currently contains the TV1 adapter and contract tests. The
-last available `origin/main` ref contains TV2 market-data/LatestPrices commits
-through `c9ced4e`, but not the Alert Engine commit hash listed in the later
-execution brief. Fetch and inspect that commit before integrating. Latest
-local test evidence is in `evidence/week-2/` and `evidence/week-3/`; all
-adapter tests are local in-memory tests, not AWS cross-service tests.
+The TV1 adapter and contract tests are on `feature/portfolio` at
+`18751ea357a588be684fcc1b47f84c15b4c2d680`. After the push, a remote fetch
+confirmed `origin/main` at `50a7efb209ae7d12076988c4a8a79c875a0c7d47` and
+`origin/feature/market-alert` at `69480a76007e2e310cf0b69b28d7fbfb32936472`.
+The main commit contains a transactional alert evaluation service and
+unit-tested alert repositories/state machine. The market-alert branch adds
+the scheduled evaluator and a contract status section. Neither branch has
+implemented portfolio ownership/open-holding integration; the market-alert
+contract explicitly records that as blocked on the TV1 adapter. The adapter
+tests here use local fakes and are not AWS cross-service tests.
+
+Source review of the fetched versions also found integration gaps to resolve
+before calling the shared alert contract fully implemented: the
+`feature/market-alert` rule and history list methods use `scan()` and the
+proposed owner GSIs are not provisioned; the branch contract says there is no
+alert CRUD API; evaluation fetches a quote but has no Portfolio adapter call;
+generated `event_id` is used for history, while a stable cross-invocation
+`idempotency_key` is not visible in the evaluated event schema. TV2 docs
+record deployed collector resources, but alert table integration is not
+verified against live DynamoDB. Treat alert evaluation/notification code as
+implemented and locally unit-tested, with these API, indexed access,
+idempotency, and portfolio integration items still open.
+
+For portfolio-aware engine integration, TV2 should use
+`feature/portfolio@18751ea` (or the TV1 adapter files and matching TV1
+repository code from that commit). TV2 can continue asset-scoped rule
+evaluation on its own branch. Portfolio-scoped evaluation still requires
+integration, scoped IAM `GetItem` permission, and a runtime test against the
+TV1-owned table. Do not assume merge into main has occurred: at fetch time,
+`feature/portfolio` and `main` had diverged.
 
 ## Compatibility check against the available TV2 `main` snapshot
 

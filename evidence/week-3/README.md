@@ -7,6 +7,7 @@ the TV1 week-2/week-3 execution request. It is not evidence of AWS deployment.
 - [Implementation status](IMPLEMENTATION_STATUS.md): acceptance scope and
   remaining integration work.
 
-Source is currently uncommitted on `feature/portfolio`. The repository's
-`.git` directory is read-only in this environment and GitHub could not be
-reached, so no new commit or push is represented by this evidence.
+Source was committed and pushed to `feature/portfolio` as
+`18751ea357a588be684fcc1b47f84c15b4c2d680` on 2026-12-18. No merge to `main`
+was performed. Remote refs were fetched after the push; see the verification
+record and TV2 handover for the branch state inspected.
