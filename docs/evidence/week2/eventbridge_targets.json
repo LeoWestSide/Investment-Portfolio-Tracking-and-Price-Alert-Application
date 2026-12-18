@@ -1,0 +1,8 @@
+{
+    "Targets": [
+        {
+            "Id": "TV2-PriceCollector-Target",
+            "Arn": "arn:aws:lambda:us-east-1:184727897271:function:TV2-PriceCollector"
+        }
+    ]
+}

@@ -1,0 +1,160 @@
+{
+    "Contents": [
+        {
+            "Key": "price-history/crypto:BTC/2026/12/16/175656530920.json",
+            "LastModified": "2026-12-16T17:56:57+00:00",
+            "ETag": "\"542d4490cb98588019788f70299060ce\"",
+            "ChecksumAlgorithm": [
+                "CRC32"
+            ],
+            "ChecksumType": "FULL_OBJECT",
+            "Size": 5073,
+            "StorageClass": "STANDARD"
+        },
+        {
+            "Key": "price-history/crypto:BTC/2026/12/16/180739151893.json",
+            "LastModified": "2026-12-16T18:07:40+00:00",
+            "ETag": "\"66bd2c13090ebc4ab27817a4177dc862\"",
+            "ChecksumAlgorithm": [
+                "CRC32"
+            ],
+            "ChecksumType": "FULL_OBJECT",
+            "Size": 5073,
+            "StorageClass": "STANDARD"
+        },
+        {
+            "Key": "price-history/crypto:BTC/2026/12/16/181237167130.json",
+            "LastModified": "2026-12-16T18:12:38+00:00",
+            "ETag": "\"de2a07005269aa0fb4c14474ade09bbf\"",
+            "ChecksumAlgorithm": [
+                "CRC32"
+            ],
+            "ChecksumType": "FULL_OBJECT",
+            "Size": 5073,
+            "StorageClass": "STANDARD"
+        },
+        {
+            "Key": "price-history/crypto:ETH/2026/12/16/175656624035.json",
+            "LastModified": "2026-12-16T17:56:57+00:00",
+            "ETag": "\"afd7e9f657e94eea5d52583fff48ed92\"",
+            "ChecksumAlgorithm": [
+                "CRC32"
+            ],
+            "ChecksumType": "FULL_OBJECT",
+            "Size": 5101,
+            "StorageClass": "STANDARD"
+        },
+        {
+            "Key": "price-history/crypto:ETH/2026/12/16/180739331664.json",
+            "LastModified": "2026-12-16T18:07:40+00:00",
+            "ETag": "\"91f69680644185873006ea91215ee4af\"",
+            "ChecksumAlgorithm": [
+                "CRC32"
+            ],
+            "ChecksumType": "FULL_OBJECT",
+            "Size": 5101,
+            "StorageClass": "STANDARD"
+        },
+        {
+            "Key": "price-history/crypto:ETH/2026/12/16/181237330943.json",
+            "LastModified": "2026-12-16T18:12:38+00:00",
+            "ETag": "\"d9fd3b299142ccf95f2f271f4f2f1906\"",
+            "ChecksumAlgorithm": [
+                "CRC32"
+            ],
+            "ChecksumType": "FULL_OBJECT",
+            "Size": 5101,
+            "StorageClass": "STANDARD"
+        },
+        {
+            "Key": "price-history/stock:AAPL/2026/12/16/170600123976.json",
+            "LastModified": "2026-12-16T17:06:01+00:00",
+            "ETag": "\"57a342e95715942c0d054f0750be272c\"",
+            "ChecksumAlgorithm": [
+                "CRC32"
+            ],
+            "ChecksumType": "FULL_OBJECT",
+            "Size": 5126,
+            "StorageClass": "STANDARD"
+        },
+        {
+            "Key": "price-history/stock:AAPL/2026/12/16/175656063573.json",
+            "LastModified": "2026-12-16T17:56:57+00:00",
+            "ETag": "\"a81692412f4d2bf23029673bc043cd37\"",
+            "ChecksumAlgorithm": [
+                "CRC32"
+            ],
+            "ChecksumType": "FULL_OBJECT",
+            "Size": 5127,
+            "StorageClass": "STANDARD"
+        },
+        {
+            "Key": "price-history/stock:AAPL/2026/12/16/180738568301.json",
+            "LastModified": "2026-12-16T18:07:39+00:00",
+            "ETag": "\"19b57c41bf6a5409fb675996075a95f0\"",
+            "ChecksumAlgorithm": [
+                "CRC32"
+            ],
+            "ChecksumType": "FULL_OBJECT",
+            "Size": 5126,
+            "StorageClass": "STANDARD"
+        },
+        {
+            "Key": "price-history/stock:AAPL/2026/12/16/181236430421.json",
+            "LastModified": "2026-12-16T18:12:37+00:00",
+            "ETag": "\"bee12dbdaf8cc84c4dd93f4c0e0b7f86\"",
+            "ChecksumAlgorithm": [
+                "CRC32"
+            ],
+            "ChecksumType": "FULL_OBJECT",
+            "Size": 5126,
+            "StorageClass": "STANDARD"
+        },
+        {
+            "Key": "price-history/stock:TSLA/2026/12/16/170600593091.json",
+            "LastModified": "2026-12-16T17:06:01+00:00",
+            "ETag": "\"ccafaaaa9ea5a6459fd3267c05048985\"",
+            "ChecksumAlgorithm": [
+                "CRC32"
+            ],
+            "ChecksumType": "FULL_OBJECT",
+            "Size": 5107,
+            "StorageClass": "STANDARD"
+        },
+        {
+            "Key": "price-history/stock:TSLA/2026/12/16/175656353475.json",
+            "LastModified": "2026-12-16T17:56:57+00:00",
+            "ETag": "\"da979d4607fade767aa903043dda64aa\"",
+            "ChecksumAlgorithm": [
+                "CRC32"
+            ],
+            "ChecksumType": "FULL_OBJECT",
+            "Size": 5107,
+            "StorageClass": "STANDARD"
+        },
+        {
+            "Key": "price-history/stock:TSLA/2026/12/16/180738899854.json",
+            "LastModified": "2026-12-16T18:07:39+00:00",
+            "ETag": "\"e50e58a19f2d2c3a5165272223e49bd2\"",
+            "ChecksumAlgorithm": [
+                "CRC32"
+            ],
+            "ChecksumType": "FULL_OBJECT",
+            "Size": 5107,
+            "StorageClass": "STANDARD"
+        },
+        {
+            "Key": "price-history/stock:TSLA/2026/12/16/181237025927.json",
+            "LastModified": "2026-12-16T18:12:38+00:00",
+            "ETag": "\"abff00495d76d0f37d8f453f59eacc1b\"",
+            "ChecksumAlgorithm": [
+                "CRC32"
+            ],
+            "ChecksumType": "FULL_OBJECT",
+            "Size": 5108,
+            "StorageClass": "STANDARD"
+        }
+    ],
+    "RequestCharged": null,
+    "Prefix": "price-history/"
+}

@@ -1,0 +1,111 @@
+{
+    "Items": [
+        {
+            "currency": {
+                "S": "USD"
+            },
+            "fetched_at": {
+                "S": "2026-12-16T18:12:37.216225Z"
+            },
+            "symbol": {
+                "S": "ETHUSDT"
+            },
+            "timestamp": {
+                "S": "2026-12-16T18:12:37.216204Z"
+            },
+            "source": {
+                "S": "kraken"
+            },
+            "asset_type": {
+                "S": "crypto"
+            },
+            "price": {
+                "N": "1317.2"
+            },
+            "asset_id": {
+                "S": "crypto:ETH"
+            }
+        },
+        {
+            "currency": {
+                "S": "USD"
+            },
+            "fetched_at": {
+                "S": "2026-12-16T18:12:37.127644Z"
+            },
+            "symbol": {
+                "S": "BTCUSDT"
+            },
+            "timestamp": {
+                "S": "2026-12-16T18:12:37.127623Z"
+            },
+            "source": {
+                "S": "kraken"
+            },
+            "asset_type": {
+                "S": "crypto"
+            },
+            "price": {
+                "N": "42667.2"
+            },
+            "asset_id": {
+                "S": "crypto:BTC"
+            }
+        },
+        {
+            "currency": {
+                "S": "USD"
+            },
+            "fetched_at": {
+                "S": "2026-12-16T17:06:00.490398Z"
+            },
+            "symbol": {
+                "S": "TSLA"
+            },
+            "timestamp": {
+                "S": "2026-12-16T14:30:00.000000Z"
+            },
+            "source": {
+                "S": "twelvedata"
+            },
+            "price": {
+                "N": "363.29"
+            },
+            "asset_type": {
+                "S": "stock"
+            },
+            "asset_id": {
+                "S": "stock:TSLA"
+            }
+        },
+        {
+            "currency": {
+                "S": "USD"
+            },
+            "fetched_at": {
+                "S": "2026-12-16T17:05:59.924024Z"
+            },
+            "symbol": {
+                "S": "AAPL"
+            },
+            "timestamp": {
+                "S": "2026-12-16T14:30:00.000000Z"
+            },
+            "source": {
+                "S": "twelvedata"
+            },
+            "price": {
+                "N": "325.49"
+            },
+            "asset_type": {
+                "S": "stock"
+            },
+            "asset_id": {
+                "S": "stock:AAPL"
+            }
+        }
+    ],
+    "Count": 4,
+    "ScannedCount": 4,
+    "ConsumedCapacity": null
+}
