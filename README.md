@@ -91,13 +91,14 @@ Run:
 
 ## Project Status
 
-Phase 0 - Project Foundation.
-
-Application implementation and AWS deployment are pending.
-
-## Future Development
-
-- Phase 1: Portfolio Tracking and Price Alerts
-- Phase 2: Portfolio Risk Analysis
-- Phase 3: Markowitz Portfolio Optimization
-- Research: Price Volatility Forecasting
+- Phase 0 - Project Foundation: Completed.
+- Phase 1 - Application implementation and AWS deployment: In progress.
+- TV1 - Portfolio and Analytics: Development and integration in progress.
+- TV2 - Market Data and Alerts:
+  - Market data collection deployed and verified on AWS.
+  - Alert evaluation and notification processing deployed.
+  - EventBridge scheduling configured.
+  - End-to-end alert-to-email flow successfully tested.
+  - CloudWatch monitoring dashboard configured.
+  - Week 3 AWS evidence collected.
+  - Automated alert tests passed.

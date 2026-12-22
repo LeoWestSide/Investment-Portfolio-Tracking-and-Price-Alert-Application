@@ -67,8 +67,10 @@ This confirms the tested alert-to-email flow. Further concurrency and duplicate-
 
 ## 6. Automated Tests
 
-- Ran `python -m pytest tests/alerts -q`.
-- Result: PASS.
+- Ran the complete TV2 test suite:
+  `python -m pytest tests/alerts tests/collector tests/market_data tests/storage -q`.
+- Result: **307 passed**.
+- All tested TV2 modules passed successfully.
 
 ## 7. CloudWatch Monitoring Dashboard
 
@@ -83,7 +85,7 @@ This confirms the tested alert-to-email flow. Further concurrency and duplicate-
 
 ## 8. Remaining Work
 
-- Continue Week 3 integration and verification.
-- Organize and save Week 3 AWS evidence.
-- Review Infrastructure as Code (IaC) coverage.
-- Complete remaining integration tests and documentation.
+## 8. Remaining Work
+- Review and implement Infrastructure as Code (IaC) for TV2-managed AWS resources.
+- Review remaining integration tests.
+- Finalize Week 3 technical documentation and evidence references.
