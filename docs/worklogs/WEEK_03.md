@@ -6,7 +6,7 @@ TV2 responsibilities:
 - Alert evaluation and threshold checking.
 - Notification processing through AWS SNS.
 - Scheduled invocation and AWS integration testing.
-- Logging and evidence collection.
+- Logging, monitoring, and evidence collection.
 
 ## 2. AlertEvaluator
 
@@ -70,10 +70,20 @@ This confirms the tested alert-to-email flow. Further concurrency and duplicate-
 - Ran `python -m pytest tests/alerts -q`.
 - Result: PASS.
 
-## 7. Remaining Work
+## 7. CloudWatch Monitoring Dashboard
+
+- Created the CloudWatch Dashboard `Market Data Alerts`.
+- Configured monitoring widgets for the three TV2 Lambda functions:
+  - `TV2-PriceCollector`: Duration and Errors.
+  - `TV2-AlertEvaluator`: Invocations and Errors.
+  - `TV2-NotificationWorker`: Duration, Invocations, and Errors.
+- Configured the selected metric periods to 5 minutes.
+- Reviewed dashboard metrics using the 1-day time range.
+- Observed no Lambda errors in the displayed monitoring period.
+
+## 8. Remaining Work
 
 - Continue Week 3 integration and verification.
 - Organize and save Week 3 AWS evidence.
-- Review CloudWatch monitoring and dashboard requirements.
 - Review Infrastructure as Code (IaC) coverage.
 - Complete remaining integration tests and documentation.
