@@ -164,6 +164,7 @@ class AlertStateMachine:
             result["should_trigger"] = True
             result["reason"] = "triggered"
 
+            result["updates"]["enabled"] = False
             result["updates"]["status"] = "TRIGGERED"
             result["updates"]["last_triggered_at"] = (
                 now.isoformat()

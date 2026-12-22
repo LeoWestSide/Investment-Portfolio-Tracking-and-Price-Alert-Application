@@ -124,4 +124,12 @@ class LatestPricesRepository:
             Key={"asset_id": asset_id}
         )
 
-        return response.get("Item")
+        item = response.get("Item")
+        if item is None:
+            return None
+
+        validated_item = self._validate_item(item)
+        if validated_item["asset_id"] != asset_id:
+            raise ValueError("LatestPrices asset_id does not match requested key")
+
+        return validated_item

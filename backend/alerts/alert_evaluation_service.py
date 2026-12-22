@@ -321,7 +321,7 @@ class AlertEvaluationService:
                     else None,
                     "success": False,
                     "reason": "evaluation_error",
-                    "error": str(exc),
+                    "error_type": type(exc).__name__,
                 })
 
         return results

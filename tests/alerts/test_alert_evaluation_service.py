@@ -738,6 +738,8 @@ def test_evaluate_active_rules_continues_after_rule_error():
     assert result["triggered"] == 0
 
     assert result["details"][0]["reason"] == "evaluation_error"
+    assert result["details"][0]["error_type"] == "RuntimeError"
+    assert "Temporary evaluation error" not in str(result["details"][0])
     assert result["details"][1]["success"] is True
 
     assert service.evaluate_alert.call_count == 2
