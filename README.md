@@ -42,9 +42,9 @@ flowchart TD
 
 ## Team Ownership
 
-- **TV1 â€” Tráº§n Biá»ƒu HÆ°Æ¡ng (24110088):** portfolio transaction ledger,
+- **TV1 — Trần Biểu Hương (24110088):** portfolio transaction ledger,
   cost-basis accounting, valuation and analytics.
-- **TV2 â€” NgÃ´ Tráº§n NgÃ¢n ÄÃ´ (24110234):** market data and price alerts. Current
+- **TV2 — Ngô Trần Ngân Đô (24110234):** market data and price alerts. Current
   work is on `feature/market-alert`; its deployment evidence is retained under
   `docs/evidence/week2/` and `docs/evidence/week3/`.
 
