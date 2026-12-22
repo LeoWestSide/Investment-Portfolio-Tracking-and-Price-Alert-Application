@@ -227,6 +227,8 @@ def test_update_notification_status_success(repo, table):
         alert_id="alert-001",
         event_id="event-001",
         new_status="SENT",
+        lock_token="test-lock-token",
+
     )
     kwargs = table.update_item.call_args.kwargs
 
@@ -251,6 +253,8 @@ def test_update_notification_status_failed(repo, table):
         alert_id="alert-001",
         event_id="event-001",
         new_status="SENT",
+        lock_token="test-lock-token",
+
     )
 
     assert result is None
@@ -268,6 +272,8 @@ def test_update_notification_status_rejects_invalid_status(
             alert_id="alert-001",
             event_id="event-001",
             new_status=status,
+            lock_token="test-lock-token",
+
         )
 
 
@@ -278,6 +284,8 @@ def test_update_notification_status_rejects_same_status(repo):
             event_id="event-001",
             new_status="PENDING",
             expected_status="PENDING",
+            lock_token="test-lock-token",
+
         )
 
 
@@ -290,6 +298,8 @@ def test_update_notification_status_uses_conditional_update(
         alert_id="alert-001",
         event_id="event-001",
         new_status="SENT",
+        lock_token="test-lock-token",
+
     )
 
     kwargs = table.update_item.call_args.kwargs
@@ -316,6 +326,8 @@ def test_update_notification_status_rejects_invalid_expected_status(
             event_id="event-001",
             new_status="SENT",
             expected_status=status,
+            lock_token="test-lock-token",
+
         )
 
 
@@ -331,6 +343,8 @@ def test_update_notification_status_rejects_invalid_alert_id(
             alert_id=alert_id,
             event_id="event-001",
             new_status="SENT",
+            lock_token="test-lock-token",
+
         )
 
 
@@ -346,6 +360,8 @@ def test_update_notification_status_rejects_invalid_event_id(
             alert_id="alert-001",
             event_id=event_id,
             new_status="SENT",
+            lock_token="test-lock-token",
+
         )
 
 
@@ -356,6 +372,8 @@ def test_reserve_notification_attempt_success(repo, table):
             "event_id": "event-001",
             "attempts": 1,
             "notification_status": "PENDING",
+            "notification_lock_token": "test-lock-token",
+        "notification_lease_until": "2026-12-16T12:00:00+00:00",
         }
     }
 
@@ -366,12 +384,18 @@ def test_reserve_notification_attempt_success(repo, table):
 
     assert result["attempts"] == 1
     assert result["notification_status"] == "PENDING"
+    assert result["notification_lock_token"]
+    assert result["notification_lease_until"]
+
     table.update_item.assert_called_once()
 
     kwargs = table.update_item.call_args.kwargs
 
     assert "#updated_at" in kwargs["ExpressionAttributeNames"]
     assert kwargs["ExpressionAttributeValues"][":now"]
+    assert kwargs["ExpressionAttributeValues"][":lock_token"]
+    assert kwargs["ExpressionAttributeValues"][":lease_until"]
+    assert kwargs["ExpressionAttributeValues"][":one"] == 1
 
 
 def test_reserve_notification_attempt_uses_atomic_condition(
@@ -388,8 +412,15 @@ def test_reserve_notification_attempt_uses_atomic_condition(
 
     assert kwargs["ReturnValues"] == "ALL_NEW"
     assert kwargs["ExpressionAttributeValues"][":one"] == 1
-    assert "#attempts" in kwargs["ExpressionAttributeNames"]
 
+    names = kwargs["ExpressionAttributeNames"]
+    assert names["#attempts"] == "attempts"
+    assert names["#lock_token"] == "notification_lock_token"
+    assert names["#lease_until"] == "notification_lease_until"
+
+    condition = kwargs["ConditionExpression"]
+
+    assert condition.get_expression()["operator"] == "AND"
 
 def test_reserve_notification_attempt_rejects_limit(
     repo, table
@@ -445,6 +476,7 @@ def test_record_notification_error_success(repo, table):
             "event_id": "event-001",
             "notification_status": "PENDING",
             "last_error": "SNS Publish failed",
+            "attempts": 1,
         }
     }
 
@@ -452,10 +484,58 @@ def test_record_notification_error_success(repo, table):
         "alert-001",
         "event-001",
         "SNS Publish failed",
+        lock_token="test-lock-token",
+        attempts=1,
     )
 
     assert result["last_error"] == "SNS Publish failed"
+    assert result["notification_status"] == "PENDING"
+
     table.update_item.assert_called_once()
+    call_kwargs = table.update_item.call_args.kwargs
+
+    assert "REMOVE #lock_token, #lease_until" in (
+        call_kwargs["UpdateExpression"]
+    )
+
+    assert call_kwargs["ExpressionAttributeValues"][":attempts"] == 1
+    assert call_kwargs["ExpressionAttributeValues"][":lock_token"] == (
+        "test-lock-token"
+    )
+
+def test_record_notification_error_marks_failed_after_max_attempts(repo, table):
+    table.update_item.return_value = {
+        "Attributes": {
+            "alert_id": "alert-001",
+            "event_id": "event-001",
+            "notification_status": "FAILED",
+            "last_error": "SNS Publish failed",
+            "attempts": 3,
+        }
+    }
+
+    result = repo.record_notification_error(
+        "alert-001",
+        "event-001",
+        "SNS Publish failed",
+        lock_token="test-lock-token",
+        attempts=3,
+    )
+
+    assert result["last_error"] == "SNS Publish failed"
+    assert result["notification_status"] == "FAILED"
+
+    table.update_item.assert_called_once()
+    call_kwargs = table.update_item.call_args.kwargs
+
+    assert "REMOVE #lock_token, #lease_until" in (
+        call_kwargs["UpdateExpression"]
+    )
+
+    assert call_kwargs["ExpressionAttributeValues"][":attempts"] == 3
+    assert call_kwargs["ExpressionAttributeValues"][":lock_token"] == (
+        "test-lock-token"
+    )
 
 
 def test_record_notification_error_rejects_empty_message(repo):
@@ -464,6 +544,8 @@ def test_record_notification_error_rejects_empty_message(repo):
             "alert-001",
             "event-001",
             "",
+            lock_token="test-lock-token",
+
         )
 
 
@@ -473,6 +555,8 @@ def test_record_notification_error_rejects_non_string(repo):
             "alert-001",
             "event-001",
             None,
+            lock_token="test-lock-token",
+
         )
 
 
@@ -482,6 +566,8 @@ def test_record_notification_error_rejects_long_message(repo):
             "alert-001",
             "event-001",
             "x" * 1001,
+            lock_token="test-lock-token",
+
         )
 
 
@@ -500,6 +586,9 @@ def test_record_notification_error_rejects_missing_event(
         "alert-001",
         "event-001",
         "SNS Publish failed",
+        lock_token="test-lock-token",
+        attempts=1,
+
     )
 
     assert result is None
@@ -514,6 +603,9 @@ def test_record_notification_error_uses_pending_condition(
         "alert-001",
         "event-001",
         "SNS Publish failed",
+        lock_token="test-lock-token",
+        attempts=1,
+
     )
 
     kwargs = table.update_item.call_args.kwargs
@@ -539,6 +631,8 @@ def test_mark_notification_failed_success(repo, table):
     result = repo.mark_notification_failed(
         "alert-001",
         "event-001",
+        lock_token="test-lock-token",
+
     )
 
     assert result["notification_status"] == "FAILED"
@@ -563,25 +657,32 @@ def test_mark_notification_failed_uses_retry_limit_condition(
     repo.mark_notification_failed(
         "alert-001",
         "event-001",
+        lock_token="test-lock-token",
+
     )
 
     kwargs = table.update_item.call_args.kwargs
     condition = kwargs["ConditionExpression"]
 
-    assert condition is not None
-    assert kwargs["ExpressionAttributeValues"][":failed"] == "FAILED"
+    def collect_condition_names(node):
+        expression = node.get_expression()
+        names = []
 
-    assert condition.get_expression()["operator"] == "AND"
+        for value in expression["values"]:
+            if hasattr(value, "get_expression"):
+                names.extend(collect_condition_names(value))
+            elif hasattr(value, "name"):
+                names.append(value.name)
 
-    condition_values = condition.get_expression()["values"]
+        return names
 
-    assert condition_values[0].get_expression()["values"][0].name == (
-        "notification_status"
-    )
-    assert condition_values[1].get_expression()["values"][0].name == (
-        "attempts"
-    )
 
+    condition_names = collect_condition_names(condition)
+
+    assert "notification_status" in condition_names
+    assert "attempts" in condition_names
+    assert "notification_lock_token" in condition_names
+    assert "notification_lease_until" in condition_names
 
 
 def test_mark_notification_failed_rejects_missing_event(
@@ -598,6 +699,8 @@ def test_mark_notification_failed_rejects_missing_event(
     result = repo.mark_notification_failed(
         "alert-001",
         "event-001",
+        lock_token="test-lock-token",
+
     )
 
     assert result is None
@@ -614,6 +717,8 @@ def test_mark_notification_failed_rejects_invalid_alert_id(
         repo.mark_notification_failed(
             alert_id,
             "event-001",
+            lock_token="test-lock-token",
+
         )
 
 @pytest.mark.parametrize(
@@ -627,4 +732,74 @@ def test_mark_notification_failed_rejects_invalid_event_id(
         repo.mark_notification_failed(
             "alert-001",
             event_id,
+            lock_token="test-lock-token",
+
         )
+
+def test_get_pending_events_success(repo, table):
+    pending_events = [
+        {
+            "alert_id": "alert-001",
+            "event_id": "event-001",
+            "notification_status": "PENDING",
+        },
+        {
+            "alert_id": "alert-002",
+            "event_id": "event-002",
+            "notification_status": "PENDING",
+        },
+    ]
+
+    table.scan.return_value = {
+        "Items": pending_events,
+    }
+
+    result = repo.get_pending_events()
+
+    assert result == pending_events
+    assert len(result) == 2
+
+    table.scan.assert_called_once()
+    assert table.scan.call_args.kwargs["Limit"] == 25
+
+def test_get_pending_events_handles_pagination(repo, table):
+    first_page = [
+        {
+            "alert_id": "alert-001",
+            "event_id": "event-001",
+            "notification_status": "PENDING",
+        }
+    ]
+
+    second_page = [
+        {
+            "alert_id": "alert-002",
+            "event_id": "event-002",
+            "notification_status": "PENDING",
+        }
+    ]
+
+    table.scan.side_effect = [
+        {
+            "Items": first_page,
+            "LastEvaluatedKey": {
+                "alert_id": "alert-001",
+                "event_id": "event-001",
+            },
+        },
+        {
+            "Items": second_page,
+        },
+    ]
+
+    result = repo.get_pending_events(limit=2)
+
+    assert result == first_page + second_page
+    assert table.scan.call_count == 2
+
+    second_call = table.scan.call_args_list[1].kwargs
+
+    assert second_call["ExclusiveStartKey"] == {
+        "alert_id": "alert-001",
+        "event_id": "event-001",
+    }

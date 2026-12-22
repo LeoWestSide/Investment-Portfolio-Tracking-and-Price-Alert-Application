@@ -1,55 +1,14 @@
-
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from backend.market_data.binance_provider import BinanceProvider
-from backend.market_data.exchange_rate_provider import ExchangeRateProvider
+from backend.market_data.kraken_provider import KrakenProvider
 from backend.market_data.normalizer import MarketDataNormalizer
 from backend.market_data.freshness_validator import MarketDataFreshness
 
 
 class MarketDataService:
-    MAX_RATE_AGE_SECONDS = 300
-
-    def __init__(
-        self,
-        binance_provider=None,
-        exchange_rate_provider=None
-    ):
-        self.binance = binance_provider or BinanceProvider()
-        self.exchange_rate = (
-            exchange_rate_provider or ExchangeRateProvider()
-        )
-
-    @staticmethod
-    def _parse_timestamp(value):
-        try:
-            timestamp = datetime.fromisoformat(
-                value.replace("Z", "+00:00")
-            )
-        except (ValueError, AttributeError):
-            raise ValueError("Invalid exchange rate timestamp") from None
-
-        if timestamp.tzinfo is None:
-            raise ValueError(
-                "Exchange rate timestamp must include timezone"
-            )
-
-        return timestamp.astimezone(timezone.utc)
-
-    def _validate_rate_freshness(self, rate_data):
-        rate_timestamp = self._parse_timestamp(rate_data["timestamp"])
-        now = datetime.now(timezone.utc)
-
-        age = (now - rate_timestamp).total_seconds()
-
-        if age < 0:
-            raise ValueError(
-                "Exchange rate timestamp is in the future"
-            )
-
-        if age > self.MAX_RATE_AGE_SECONDS:
-            raise ValueError("Exchange rate is stale")
+    def __init__(self, kraken_provider=None):
+        self.kraken = kraken_provider or KrakenProvider()
 
     @staticmethod
     def can_trigger_alert(
@@ -71,39 +30,18 @@ class MarketDataService:
 
     def get_crypto_price_usd(self, asset_id, symbol):
         """
-        Get a Binance crypto price and convert USDT to USD.
-        Example: BTCUSDT -> USD
+        Get a direct USD crypto price from Kraken.
+        Example: BTCUSDT -> XBTUSD
         """
-        market_data = self.binance.get_latest_price(symbol)
-        rate_data = self.exchange_rate.get_usdt_to_usd()
+        market_data = self.kraken.get_latest_price(symbol)
 
-        self._validate_rate_freshness(rate_data)
-
-        if (
-            rate_data["base_currency"] != "USDT"
-            or rate_data["quote_currency"] != "USD"
-        ):
-            raise ValueError(
-                "Unsupported exchange rate currency pair"
-            )
-
-        crypto_price_usdt = Decimal(str(market_data["price"]))
-        usdt_to_usd = Decimal(str(rate_data["rate"]))
-
-        if (
-            not crypto_price_usdt.is_finite()
-            or crypto_price_usdt <= 0
-        ):
-            raise ValueError("Invalid crypto price")
-
-        converted_price_usd = crypto_price_usdt * usdt_to_usd
+        if market_data["currency"] != "USD":
+            raise ValueError("Kraken must return USD prices")
 
         normalized_data = {
             **market_data,
-            "price": converted_price_usd,
-            "currency": "USD",
             "fetched_at": datetime.now(timezone.utc).isoformat(),
-            "source": "binance+coingecko"
+            "source": "kraken"
         }
 
         return MarketDataNormalizer.normalize(

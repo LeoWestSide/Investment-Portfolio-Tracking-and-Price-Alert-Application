@@ -1,0 +1,9 @@
+{
+    "Name": "TV2-PriceCollector-5min",
+    "Arn": "arn:aws:events:us-east-1:184727897271:rule/TV2-PriceCollector-5min",
+    "ScheduleExpression": "rate(5 minutes)",
+    "State": "ENABLED",
+    "Description": "Trigger TV2 Price Collector every 5 minutes",
+    "EventBusName": "default",
+    "CreatedBy": "184727897271"
+}

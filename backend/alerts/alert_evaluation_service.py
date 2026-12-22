@@ -250,4 +250,78 @@ class AlertEvaluationService:
             "reason": evaluation["reason"],
             "rule": updated_rule,
         }
-        
+
+
+    def evaluate_active_rules(self, now=None, limit=100):
+        if now is None:
+            now = datetime.now(timezone.utc)
+
+        self._validate_now(now)
+
+        if (
+            not isinstance(limit, int)
+            or isinstance(limit, bool)
+            or limit < 1
+        ):
+            raise ValueError("Invalid limit")
+
+        rules = self.rules_repo.list_active_rules(limit=limit)
+
+        results = {
+            "total": len(rules),
+            "successful": 0,
+            "failed": 0,
+            "triggered": 0,
+            "skipped": 0,
+            "details": [],
+        }
+
+        for rule in rules:
+            try:
+                if not isinstance(rule, dict):
+                    raise ValueError("Invalid rule returned by repository")
+
+                asset_type = rule.get("asset_type")
+
+                if asset_type == "crypto":
+                    market_is_open = True
+                elif asset_type == "stock":
+                    market_is_open = False
+                else:
+                    raise ValueError("Unsupported asset_type")
+
+                result = self.evaluate_alert(
+                    alert_id=rule["alert_id"],
+                    owner_id=rule["owner_id"],
+                    market_is_open=market_is_open,
+                    now=now,
+                )
+
+                if result["success"]:
+                    if result.get("eligible") is False:
+                        results["skipped"] += 1
+                    else:
+                        results["successful"] += 1
+
+                    if result.get("should_trigger"):
+                        results["triggered"] += 1
+                else:
+                    results["failed"] += 1
+
+                results["details"].append({
+                    "alert_id": rule.get("alert_id"),
+                    **result,
+                })
+
+            except Exception as exc:
+                results["failed"] += 1
+                results["details"].append({
+                    "alert_id": rule.get("alert_id")
+                    if isinstance(rule, dict)
+                    else None,
+                    "success": False,
+                    "reason": "evaluation_error",
+                    "error": str(exc),
+                })
+
+        return results

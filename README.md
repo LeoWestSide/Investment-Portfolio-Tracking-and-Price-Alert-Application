@@ -16,6 +16,10 @@ sending conditional price alerts. No real trading is performed.
 
 ## System Architecture
 
+This is the target architecture. Portfolio API and the TV2 evaluator/worker
+exist in source; a TV2 alert management API is not implemented in this
+repository snapshot.
+
 ```mermaid
 flowchart TD
     User[Web Dashboard] --> API[API Gateway]
@@ -40,16 +44,13 @@ flowchart TD
 
 - **TV1 — Trần Biểu Hương (24110088):** portfolio transaction ledger,
   cost-basis accounting, valuation and analytics.
-- **TV2 — Ngô Trần Ngân Đô (24110234):** market data and price alerts. The
-  latest TV2 work visible in the local remote-tracking `main` includes market
-  data providers and LatestPrices persistence. `feature/market-alert` still
-  points at the shared foundation in the last fetched refs; see `main` for TV2
-  implementation. Local fetch was blocked by `.git` permissions, so remote
-  freshness is unverified.
+- **TV2 — Ngô Trần Ngân Đô (24110234):** market data and price alerts. Current
+  work is on `feature/market-alert`; its deployment evidence is retained under
+  `docs/evidence/week2/` and `docs/evidence/week3/`.
 
 TV2 owns `LatestPrices`, alert rules, collection, and notifications. TV1 reads
-market prices only through an adapter boundary. TV1 changes on this branch do
-not modify `backend/market_data/` or `backend/alerts/`.
+market prices only through an adapter boundary. Source ownership remains split
+between `backend/portfolio/` and the TV2-owned market data and alert modules.
 
 ## Repository Structure
 
@@ -58,10 +59,15 @@ backend/portfolio/    TV1 portfolio CRUD/API, ledger, snapshots and analytics
 backend/market_data/  TV2-owned market-data module
 backend/alerts/       TV2-owned price-alert module
 tests/portfolio/      TV1 unit and contract tests
+tests/alerts/         TV2 alert engine and notification tests
+tests/collector/      TV2 collector tests
+tests/integration/    cross-system contract and workflow tests
 tests/fixtures/       Shared contract fixtures
 docs/contracts/       Shared TV1/TV2 data and API contracts
 docs/reports/         Technical and acceptance reviews
 evidence/week-1/      Week 1 report and verification artifacts
+evidence/week-3/      Combined integration verification artifacts
+docs/evidence/week3/  TV2 AWS deployment screenshots and records
 ```
 
 ## Week 1 Implementation Status
@@ -84,8 +90,9 @@ does not provide aggregate atomicity; production trade writes must use
 implemented in `backend/portfolio/api.py`; it takes the authenticated owner
 from API Gateway authorizer context and validates request/response data.
 Configure and verify deployed routes and authorizer separately. Snapshot
-valuation covers held assets only; cash flows are not modeled. No live AWS or
-TV2 integration has been run.
+valuation covers held assets only; cash flows are not modeled. TV1 to TV2
+contract integration uses local fakes; live cross-account portfolio/price
+access remains unverified.
 
 ## AWS Constraints
 
@@ -93,7 +100,9 @@ TV2 integration has been run.
 - Use the existing Learner Lab role; do not create IAM users or roles.
 - Keep S3 private, tag resources, commit no credentials, monitor cost and
   clean up resources.
-- No AWS deployment or live AWS integration test is claimed by this branch.
+- TV2 AWS deployment evidence is retained in `docs/evidence/week2/` and
+  `docs/evidence/week3/`. No AWS resource was deployed during this integration
+  work; live cross-account integration remains unverified.
 
 ## Local Environment and Setup
 
@@ -125,12 +134,9 @@ Run the full test suite and Python compilation checks from the repository root.
 .\.venv\Scripts\python.exe -m compileall -q backend tests scripts
 ```
 
-The latest local Windows run on 2026-12-18 completed **120 tests passed,
-0 failed**; branch coverage is 78% for `backend/portfolio/*`. `compileall`,
-`pip check`, `git diff --check`, `sam validate --lint`, and `sam build` passed.
-`npm ci` and `npm run build` passed. Updated run details are in
-`evidence/week-2/` and `evidence/week-3/`. Tests use local fakes and synthetic
-data. They do not represent AWS integration or empirical market performance.
+See `evidence/week-3/README.md` for current combined-suite results. Unit and
+integration tests use local fakes at external service boundaries; they do not
+claim live AWS integration or empirical market performance.
 
 ## Evidence and Technical Reports
 
@@ -151,16 +157,36 @@ data. They do not represent AWS integration or empirical market performance.
 
 - `infrastructure/portfolio.yaml`, API/snapshot Lambda entry points, the
   portfolio read adapter, and React/Vite dashboard are implemented; SAM lint,
-  local build, and frontend production build pass. No AWS deployment or live
-  integration has been performed.
+  local build, and frontend production build have local evidence. TV2's
+  collector/alert deployment evidence is retained separately. A live integrated
+  Portfolio + Alert Engine AWS run is not claimed.
 - Verify API Gateway routes/authorizer and required LabRole permissions in an
   approved test stack.
 - Review the additive owner GSI and transaction-count attribute before
   migrating any existing table; run transaction/concurrency checks against
   DynamoDB Local or an approved AWS test table.
-- Agree snapshot cadence, cash-flow treatment and freshness limits with TV2;
-  run a live LatestPrices read and cross-branch adapter contract test.
+- Agree snapshot cadence and cash-flow treatment with TV2; run a credentialed
+  LatestPrices read to verify cross-account permissions. Local cross-branch
+  adapter and alert workflow coverage is tracked in Week 3 evidence.
 - Run locked dependency and frontend builds on CI/Linux before release.
 
-No real trading, foreign-exchange conversion, deposits/withdrawals, AWS
-deployment, or TV2 alert functionality is claimed as complete.
+No real trading, foreign-exchange conversion, or deposits/withdrawals are
+modeled. TV2 deployment evidence is distinct from the local cross-system tests.
+
+## TV2 Market Data and Alerts status
+
+- Phase 0 - Project Foundation: Completed.
+- Phase 1 - Application implementation and AWS deployment: In progress.
+- TV1 - Portfolio and Analytics: Development and integration in progress.
+- TV2 - Market Data and Alerts:
+  - Market data collection deployed and verified on AWS.
+  - Alert evaluation and notification processing deployed.
+  - EventBridge scheduling configured.
+  - End-to-end alert-to-email flow successfully tested.
+  - CloudWatch monitoring dashboard configured.
+  - Week 3 AWS evidence collected.
+  - Automated alert tests passed.
+
+`integration/week-3` is the system integration candidate branch. `main` remains
+the integration target until the candidate passes the required checks and is
+merged through the repository's review process.

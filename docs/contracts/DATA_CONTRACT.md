@@ -1,12 +1,12 @@
-# Shared Data Contract v2.0 (proposal for week 2)
+# Shared Data Contract v2.0
 
-This document separates schemas observed in the current repository from new
-Alert Engine proposals. `backend/alerts/` and `backend/market_data/` are
-placeholders; the alert schemas and runtime behavior below are **proposed** and
-are not implemented or deployed. TV1 portfolio schemas and the LatestPrices
-shape below are the existing integration baseline and must not be changed by
-this proposal.
+This document records the shared TV1/TV2 schemas and separates the existing
+LatestPrices contract from Alert Engine proposals and implementation notes.
+TV1 portfolio schemas and the LatestPrices shape below must not be changed
+without agreement from both members.
 
+Implementation status is tracked in the "Implementation status" section below.
+Items not yet confirmed by both members are listed under "Open decisions".
 ## Ownership and DynamoDB inventory
 
 | Table | Existing/proposed key | Data owner | Access |
@@ -18,11 +18,12 @@ this proposal.
 | AlertRules | Proposed: PK `alert_id` (String), no SK | TV2 | TV2 alert API/engine read-write |
 | AlertHistory | Proposed: PK `alert_id` (String), SK `event_id` (String) | TV2 | TV2 engine append/update; owner-scoped API read |
 
-Existing means supported by source, tests, or current shared contract. The
-repository contains fixture validation for LatestPrices but no deployed table
-definition, CloudFormation/Terraform, or live DynamoDB integration. Therefore
-the LatestPrices key is the current contract baseline, not verified AWS
-deployment evidence. No key/schema change is authorized by this document.
+Existing means supported by source, tests, or current shared contract. TV2's
+published Week 2/3 evidence records a deployed `LatestPrices` table; the AWS
+artifacts are retained under `docs/evidence/week2/` and
+`docs/evidence/week3/`. This local integration run used mocks and did not
+re-query the live table or verify caller permissions. No key/schema change is
+authorized by this document.
 
 ## Shared scalar, time, and identifier rules
 
@@ -47,9 +48,12 @@ deployment evidence. No key/schema change is authorized by this document.
   explicitly requires a numeric value. Do not mix formats in one key/index.
   `created_at`, `updated_at`, `timestamp`, and `fetched_at` are UTC.
 - `LatestPrices.price > 0`; absence is not zero. A delayed, stale, future, or
-  malformed quote cannot trigger an alert. The freshness limits must be
-  configured per asset type/market-hours policy; they are not hard-coded by
-  this contract because the current TV1 adapter receives per-asset age limits.
+  malformed quote cannot trigger an alert. TV2 currently uses 900 seconds for
+  stocks and 300 seconds for crypto. TV1 receives age limits from deployment
+  configuration and must be configured to match. TV1 uses `fetched_at` for
+  table-record freshness; the Alert Engine checks `timestamp` for market-data
+  age and `fetched_at` for record age. Stock alert eligibility also checks
+  market-open status.
 
 ## Existing schemas (compatibility baseline)
 
@@ -77,7 +81,6 @@ deleting portfolio history while allowing a renamed empty portfolio to be
 deleted. See `PORTFOLIO_DYNAMODB.md` for access patterns and rollback notes.
 
 ### LatestPrices (TV2 write / shared read)
-
 Existing contract fixture shape, keyed by `asset_id`:
 
 | Attribute | DynamoDB / JSON type | Requirement |
@@ -140,6 +143,7 @@ query string.
 | `owner_portfolio_key` | String | conditional | Required derived GSI key when portfolio_id exists |
 | `version` | integer Number | recommended | Optimistic concurrency version; increment on mutation |
 | `last_evaluated_at` | UTC ISO string | no | Operational cursor/diagnostic only; not a trigger guard |
+| `condition_met` | Boolean | yes for evaluator | Persisted result of the last evaluation; used to detect the false-to-true edge. Updated atomically with the event and rule state |
 
 `portfolio_id` absent means an asset-scoped alert; `owner_id` remains required.
 To avoid inconsistent user terminology, `asset_symbol` is the API/documented
@@ -207,10 +211,9 @@ not trust the `owner_id` in query parameters.
 2. To avoid repeated sends while price stays beyond the threshold, a rule
    triggers on a false-to-true edge. Persist a per-rule `condition_met` (or
    equivalent evaluation cursor) atomically with event creation. An evaluation
-   that is still true after the first trigger is not another edge. The current
-   rule proposal omits this field from the minimal schema; TV2 should persist
-   it or define an equivalent durable mechanism before implementing repeating
-   semantics.
+   that is still true after the first trigger is not another edge. The rule
+   schema includes `condition_met` for this purpose; the evaluator updates it
+   conditionally with the rule version and accepted event.
 3. `ONE_TIME`: first accepted edge atomically creates history and transitions
    rule to `TRIGGERED`, `enabled=false`; later evaluations do nothing. Explicit
    reset/re-arm semantics require a user-facing API and are unresolved.
@@ -312,7 +315,8 @@ as Number/Decimal, not String. `owner_portfolio_key` is a derived GSI attribute.
   "updated_at": "2026-12-15T03:00:00Z",
   "owner_portfolio_key": "user_123#portfolio_001",
   "version": 1,
-  "last_evaluated_at": null
+  "last_evaluated_at": null,
+  "condition_met": false
 }
 ```
 
@@ -358,6 +362,7 @@ as Number/Decimal, not String. `owner_portfolio_key` is a derived GSI attribute.
     "enabled": true,
     "status": "ACTIVE",
     "cooldown_seconds": 3600,
+    "condition_met": false,
     "version": 1
   },
   "portfolio": {
@@ -473,15 +478,37 @@ The following are proposals rather than settled architecture: GSI names and
 projections; `ONE_TIME`/`REPEATING` enum names; whether portfolio alerts require
 an open holding (recommended yes); default repeat cooldown (3600 seconds);
 365-day history retention/TTL; exact freshness limits and market-hours
-calendar; durable false-to-true evaluation cursor (`condition_met` is needed
-but omitted from minimal rule table above); SNS retry/backoff/DLQ parameters;
+calendar; SNS retry/backoff/DLQ parameters;
 one-time re-arm/reset API; whether cooldown suppressions are recorded in
 history; and the read adapter/IAM boundary for TV2 access to TV1-owned
 Portfolios. TV2 should not hard-code unresolved deployment values without
-agreement. Until an adapter and read authorization are provided, portfolio
-scoped rule evaluation is blocked by contract rather than permission to read
-or write arbitrary TV1 data.
+agreement. Until the TV1 read adapter is connected to TV2 evaluation and its
+read authorization is verified, portfolio-scoped rule evaluation remains
+unavailable. The adapter does not grant permission to read or write arbitrary
+TV1 data.
 
+## Implementation status (market-alert branch)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Collector, LatestPrices writes, S3 price history, EventBridge schedule, SNS email subscription | Implemented and deployed in AWS Learner Lab | `docs/evidence/week2/` |
+| Alert rule validation, evaluation, state machine, history and notification worker | Implemented locally, unit-tested with mocks | `tests/alerts/` |
+| AlertRules / AlertHistory live DynamoDB integration | TV2 Week 3 evidence records deployed tables and a sample event; this integration run did not re-query them | `docs/evidence/week3/` |
+| GSI `OwnerUpdatedIndex` / `OwnerTriggeredIndex` | Not created; `AlertRulesRepository` currently uses `scan()` | none |
+| Alert API (create, list, update, delete rules) | Not implemented | none |
+| Portfolio ownership and open-holding check for portfolio-scoped alerts | TV1 read adapter exists; it is not connected to TV2 evaluation and cross-account IAM is unverified | `backend/portfolio/read_adapter.py`; system tests verify the adapter boundary only |
+
+## Open decisions
+
+| Decision | Status | Planned |
+|---|---|---|
+| GSI names and projections | Not confirmed | Week 3 |
+| Default repeating cooldown (3600 s) | Proposed | Week 3 |
+| History retention / TTL (365 days) | Proposed | Week 3 |
+| Per-asset freshness limits and market-hours calendar | Not confirmed | Week 3 |
+| SNS retry / backoff / DLQ parameters | Not confirmed | Week 3 |
+| One-time rule re-arm API | Not confirmed | Week 3 |
+| TV2 read adapter / IAM for Portfolios | Adapter contract exists; TV2 integration and AWS permissions remain unverified | Week 3 |
 ## Responsibility split
 
 - **TV1:** Portfolio schema and service, transaction ledger, financial
@@ -490,6 +517,5 @@ or write arbitrary TV1 data.
 - **TV2:** Market Data ingestion/normalization and LatestPrices writes, alert
   API, AlertRules, AlertHistory, Alert Engine, scheduler, notification delivery,
   retry/DLQ/monitoring, and tests for the TV2-owned behavior.
-- Both members review shared contract changes. This document proposes Alert
-  schemas without implementing TV2 business logic. Existing TV1 Portfolio and
+- Both members review shared contract changes. Existing TV1 Portfolio and
   LatestPrices schemas are preserved.
