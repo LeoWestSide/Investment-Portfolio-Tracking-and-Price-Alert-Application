@@ -42,9 +42,9 @@ flowchart TD
 
 ## Team Ownership
 
-- **TV1 — Trần Biểu Hương (24110088):** portfolio transaction ledger,
+- **TV1 â€” Tráº§n Biá»ƒu HÆ°Æ¡ng (24110088):** portfolio transaction ledger,
   cost-basis accounting, valuation and analytics.
-- **TV2 — Ngô Trần Ngân Đô (24110234):** market data and price alerts. Current
+- **TV2 â€” NgÃ´ Tráº§n NgÃ¢n ÄÃ´ (24110234):** market data and price alerts. Current
   work is on `feature/market-alert`; its deployment evidence is retained under
   `docs/evidence/week2/` and `docs/evidence/week3/`.
 
@@ -187,6 +187,7 @@ modeled. TV2 deployment evidence is distinct from the local cross-system tests.
   - Week 3 AWS evidence collected.
   - Automated alert tests passed.
 
-`integration/week-3` is the system integration candidate branch. `main` remains
-the integration target until the candidate passes the required checks and is
-merged through the repository's review process.
+`integration/week-3` combines the TV1 Portfolio and TV2 Market Data/Alerts
+for review. After this work is merged through the repository process, `main`
+is the integrated baseline. Week 3 evidence records the local verification
+results and the AWS checks still awaiting an authorized session.
