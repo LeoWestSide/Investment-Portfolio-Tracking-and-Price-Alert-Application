@@ -1,48 +1,39 @@
 # Week 3 verification
 
-Run date: 2026-12-18 (Asia/Bangkok). Working branch: `feature/portfolio`.
-Starting feature baseline: commit `c653840`.
+Run date: 2026-12-22 (Asia/Bangkok). Branch: `feature/portfolio`.
+Starting feature commit: `63c9f04` (`fix(portfolio): default SAM build to local mode`).
 
-## Checks run
+## Checks run today
 
 | Check | Result |
 |---|---|
-| Feature branch pytest with branch coverage | PASS: 120 passed; `backend.portfolio` coverage 78% |
-| Fetched `origin/main` archive pytest | PASS: 251 passed, 1 skipped; AWS integration disabled |
-| Fetched `origin/feature/market-alert` archive pytest | PASS: 314 passed, 1 skipped; AWS integration disabled |
-| `compileall -q backend tests scripts` | PASS |
-| `pip check` | PASS: No broken requirements found |
-| `git diff --check` | PASS (line-ending conversion warnings only) |
-| PowerShell parser over `scripts/**/*.ps1` | PASS |
-| `npm ci` | PASS: 72 packages installed; npm audit reports 0 vulnerabilities |
-| `npm run build` | PASS: Vite 7.3.8 production bundle built |
+| `git status --short --branch` and branch check | PASS: `feature/portfolio`; before edits HEAD matched `origin/feature/portfolio` at `63c9f04` |
+| `git fetch origin` | PASS: remote refs fetched; no merge performed |
+| `python -m pytest -q --cov=backend.portfolio --cov-branch --cov-report=term-missing` | PASS: 149 passed in 4.51s; total branch-aware coverage 82% |
+| `backend.portfolio.api` coverage | 79% |
+| `backend.portfolio.lambda_handlers` coverage | 87% |
+| `backend.portfolio.cost_basis` coverage | 100% |
+| PowerShell parser for `scripts/check_portfolio_aws_readiness.ps1` | PASS |
 | `sam validate --lint --template-file infrastructure/portfolio.yaml` | PASS: valid SAM template |
-| `sam build --template-file infrastructure/portfolio.yaml` | PASS: both Lambda packages built |
-| AWS CLI `sts get-caller-identity` | NOT AVAILABLE: no usable credentials; output was reduced to a boolean |
-| AWS API/DynamoDB/scheduler checks | NOT RUN: no usable AWS credentials and no deployment |
+| `sam build --template-file infrastructure/portfolio.yaml` | PASS: both Lambda artifacts built locally |
+| AWS readiness script in `us-east-1` | BLOCKED as expected: AWS CLI and SAM CLI found; credentials not configured; STS unavailable; LatestPrices read skipped |
 
-`pytest-cov` was installed into `.venv` for this verification only; it is not
-a runtime dependency. UI dependencies are locked in
-`frontend/portfolio/package-lock.json`. The versions used were Python 3.12.10,
-Node.js 26.15.1 LTS (portable binary in TEMP), AWS SAM CLI 1.175.0 (temporary
-virtualenv), and AWS CLI 2.44.3 (current-user installation).
+The pytest run covers absent and stale price behavior, malformed and invalid
+transaction requests, duplicate and oversell conflicts, and cross-user denial
+on portfolio routes. New Lambda tests exercise scheduled snapshots with missing,
+stale and future quotes, invalid portfolio data, idempotent writes, and storage
+errors. The `cost_basis.py` branches now have direct tests.
 
-The `main` and `feature/market-alert` source trees were exported from fetched
-Git refs into TEMP and tested without checkout or source edits. In both refs,
-`tests/integration/test_latest_prices_aws.py` was skipped because AWS
-integration tests are disabled. The feature branch count is 23 above the
-earlier 97-test baseline. Main and alert branch totals include TV2 tests and
-are not a TV1-only delta. New DynamoDB and Lambda tests use fakes/mocks; no
-DynamoDB Local or AWS-backed result is claimed.
+Tool versions reported locally: Python 3.12.10, AWS CLI 2.44.3, and AWS SAM
+CLI 1.175.0. SAM validation/build used telemetry disabled and an APPDATA
+directory under TEMP. SAM's first build attempt could not resolve the pinned
+`boto3==1.44.22` package in the restricted network; retrying with approved
+package-index access succeeded. This only produced local `.aws-sam` artifacts.
 
-SAM build ran in local builder mode; Docker is unavailable, so no container
-invoke was run. SAM lint initially found malformed unquoted `{id}` API paths,
-DynamoDB tag shape and log-group retention warnings; these were corrected,
-then lint and build passed. Frontend build initially found a nullable Chart.js
-tooltip type; it was corrected before the successful build.
+The readiness script reported `AWS credentials: not configured`. It did not
+call DynamoDB because STS identity was unavailable. The `ExpiredToken` path is
+implemented but could not be exercised without an expired AWS session. No AWS
+resources were created, changed, deployed, or deleted. The optional IAM policy
+simulation was not requested. No AWS-backed LatestPrices result is claimed.
 
-## Remote status
-
-`git fetch --all --prune` succeeded. The verified continuation is committed
-and pushed to `origin/feature/portfolio`; no merge to `main` occurred. See the
-repository branch history for the final commit hash.
+No TV2 source files were changed and `main` was not merged.

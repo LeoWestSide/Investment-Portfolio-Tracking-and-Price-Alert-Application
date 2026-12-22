@@ -1,19 +1,18 @@
 # Week 3 TV1 implementation evidence
 
-This directory records local implementation and verification evidence for
-the TV1 week-2/week-3 execution request. It is not evidence of AWS deployment.
+This directory records local implementation and verification evidence for the
+TV1 portfolio work. It does not represent an AWS deployment.
 
-- [Verification](VERIFICATION.md): commands actually run and unavailable tools.
-- [Implementation status](IMPLEMENTATION_STATUS.md): acceptance scope and
-  remaining integration work.
-- [API handler results](API_TEST_RESULTS.md): tested routes and local-only boundary.
-- [SAM validation/build](SAM_VALIDATION.txt) and [frontend build](FRONTEND_BUILD.txt).
-- [TV1/TV2 integration](INTEGRATION_STATUS.md), [limitations](KNOWN_LIMITATIONS.md),
+- [Verification](VERIFICATION.md): current branch, test, coverage and SAM results.
+- [AWS readiness](AWS_READINESS.md): sanitized credentials and LatestPrices
+  access status.
+- [API handler results](API_TEST_RESULTS.md): route regression coverage and
+  local-only limits.
+- [Coverage report](COVERAGE_REPORT.txt) and [pytest results](PYTEST_RESULTS.txt).
+- [Implementation status](IMPLEMENTATION_STATUS.md),
+  [integration status](INTEGRATION_STATUS.md), [known limitations](KNOWN_LIMITATIONS.md),
   and [deployment preparation](DEPLOYMENT_GUIDE.md).
-- [Coverage report](COVERAGE_REPORT.txt) and [pytest output](PYTEST_RESULTS.txt).
 
-The starting source was committed and pushed to `feature/portfolio` through
-`c653840` on 2026-12-18. This continuation's build fixes, tests and evidence
-are committed and pushed on the same branch. No merge to `main` was performed.
-Remote refs were fetched; see the verification record and TV2 handover for
-inspected refs.
+The 2026-12-22 verification started from `63c9f04` on `feature/portfolio`.
+No TV2 source was changed, no AWS resources were deployed or modified, and no
+merge to `main` was performed.

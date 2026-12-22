@@ -1,9 +1,10 @@
 # Remaining validation limits
 
-- No AWS credentials are currently usable (`sts get-caller-identity` failed;
-  command output was reduced to `AWS credentials available=False`). No AWS
-  resources were created, changed, or deleted. No default AWS region is
-  configured in the CLI profile.
+- AWS credentials are not configured (`sts get-caller-identity` reports no
+  credentials). The readiness script did not attempt a DynamoDB call, so
+  access to TV2's LatestPrices table is unverified. No AWS resources were
+  created, changed, or deleted. No default AWS region is configured in the
+  CLI profile.
 - SAM lint/build pass locally, but the LabRole's real permissions and boundary
   were not read or verified. The stack uses the supplied role on both
   functions; CloudFormation does not create a role or least-privilege policy.
@@ -21,7 +22,8 @@
   test was performed. npm reported the esbuild postinstall script as blocked
   by install-script policy; the production build nevertheless completed.
 - No Docker CLI is installed; SAM local invoke/container build was not run.
-- Coverage is 78% for `backend.portfolio`; API is 71%, Lambda handlers 48%,
-  and `cost_basis.py` is 0%. Coverage is not complete end-to-end assurance.
+- Current branch-aware coverage is 82% for `backend.portfolio`; API is 79%,
+  Lambda handlers 87%, and `cost_basis.py` is 100%. Coverage is not complete
+  end-to-end assurance.
 - `feature/portfolio` is pushed but unmerged; `main` lacks TV1 Portfolio
   implementation. The TV1/TV2 branch histories diverge.

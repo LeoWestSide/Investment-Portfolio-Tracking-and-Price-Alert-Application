@@ -1,6 +1,9 @@
+import base64
 import json
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+
+import pytest
 
 from backend.portfolio.accounts import InMemoryPortfolioAccountRepository
 from backend.portfolio.exceptions import ConcurrentPortfolioUpdate
@@ -163,3 +166,108 @@ def test_transaction_api_accepts_idempotency_header_and_requires_stable_key():
     response = api(request)
     assert response["statusCode"] == 201
     assert decoded(response)["transaction_id"] == "client-tx-1"
+
+
+def test_api_accepts_base64_body_and_resolves_stage_prefixed_encoded_path():
+    api, _ = app()
+    payload = {"portfolio_id": "p 1", "name": "Base64 portfolio"}
+    request = event("POST", "/prod/portfolios")
+    request["body"] = base64.b64encode(json.dumps(payload).encode()).decode()
+    request["isBase64Encoded"] = True
+
+    created = api(request)
+    assert created["statusCode"] == 201
+
+    ledger = api(event("GET", "/prod/portfolios/p%201/transactions"))
+    assert ledger["statusCode"] == 200
+    assert decoded(ledger) == []
+
+
+@pytest.mark.parametrize(
+    "authorizer",
+    [
+        {"principalId": "alice"},
+        {"owner_id": "alice"},
+        {"jwt": {"claims": {"sub": "alice"}}},
+    ],
+)
+def test_api_accepts_supported_authorizer_identity_shapes(authorizer):
+    api, _ = app()
+    request = event("GET", "/portfolios", owner=None)
+    request["requestContext"] = {"authorizer": authorizer}
+    assert api(request)["statusCode"] == 200
+
+
+@pytest.mark.parametrize(
+    ("body", "encoded", "expected"),
+    [
+        ("[]", False, 400),
+        ("not-base64", True, 400),
+        ("{\"portfolio_id\": \"p1\"}", False, 400),
+        ("{\"portfolio_id\": \"p1\", \"name\": \"x\", \"extra\": true}", False, 400),
+        ("{\"portfolio_id\": \"p1\", \"name\": \"x\", \"initial_cash\": NaN}", False, 400),
+    ],
+)
+def test_portfolio_creation_rejects_invalid_json_shapes_and_fields(body, encoded, expected):
+    api, _ = app()
+    request = event("POST", "/portfolios")
+    request["body"] = base64.b64encode(body.encode()).decode() if encoded else body
+    request["isBase64Encoded"] = encoded
+    assert api(request)["statusCode"] == expected
+
+
+def test_api_pnl_handles_empty_positions_missing_policy_and_stale_price():
+    api, service = app()
+    api(event("POST", "/portfolios", body={
+        "portfolio_id": "p1", "name": "Cash only", "initial_cash": 100,
+    }))
+
+    empty_result = decoded(api(event("GET", "/portfolios/p1/pnl")))
+    assert empty_result["total_asset_market_value"] == "0"
+
+    service.create_transaction(Transaction(
+        "p1", "buy-1", "stock:AAPL", "BUY", Decimal("1"), Decimal("10"),
+        Decimal("0"), "USD", NOW, NOW,
+    ))
+    no_provider = api(event("GET", "/portfolios/p1/pnl"))
+    assert no_provider["statusCode"] == 503
+
+    provider = type("Provider", (), {
+        "get_latest_price": lambda self, asset: (Decimal("12"), "USD", NOW - timedelta(minutes=6)),
+    })()
+    stale_api = handler(
+        service,
+        price_provider=provider,
+        price_max_age_by_asset={"stock:AAPL": timedelta(minutes=5)},
+        clock=lambda: NOW,
+    )
+    assert stale_api(event("GET", "/portfolios/p1/pnl"))["statusCode"] == 503
+
+
+def test_api_returns_204_preflight_and_409_when_deleting_portfolio_with_history(monkeypatch):
+    monkeypatch.setenv("CORS_ALLOW_ORIGIN", "https://dashboard.example")
+    api, service = app()
+    preflight = api(event("OPTIONS", "/portfolios", owner=None))
+    assert preflight["statusCode"] == 204
+    assert preflight["headers"]["Access-Control-Allow-Origin"] == "https://dashboard.example"
+    assert preflight["headers"]["Access-Control-Allow-Methods"] == "GET,POST,PATCH,DELETE,OPTIONS"
+
+    api(event("POST", "/portfolios", body={
+        "portfolio_id": "p1", "name": "Has history", "initial_cash": 20,
+    }))
+    service.create_transaction(Transaction(
+        "p1", "buy-1", "stock:AAPL", "BUY", Decimal("1"), Decimal("10"),
+        Decimal("0"), "USD", NOW, NOW,
+    ))
+    assert api(event("DELETE", "/portfolios/p1"))["statusCode"] == 409
+
+
+def test_api_returns_sanitized_500_for_unexpected_service_failure():
+    api, service = app()
+    service.create_portfolio("p1", "Test", owner_id="alice")
+    service.get_portfolio = lambda _portfolio_id: (_ for _ in ()).throw(RuntimeError("secret backend detail"))
+
+    response = api(event("GET", "/portfolios/p1/transactions"))
+
+    assert response["statusCode"] == 500
+    assert "secret backend detail" not in response["body"]

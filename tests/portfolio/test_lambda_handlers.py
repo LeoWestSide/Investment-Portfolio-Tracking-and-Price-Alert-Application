@@ -1,12 +1,24 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from dataclasses import replace
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
+from botocore.exceptions import ClientError
 
-from backend.portfolio.lambda_handlers import snapshot_lambda_handler
+from backend.portfolio.exceptions import MarketPriceError, ValidationError
+from backend.portfolio.lambda_handlers import (
+    _error_category,
+    _scheduled_time,
+    lambda_handler,
+    snapshot_lambda_handler,
+)
 from backend.portfolio.models import Holding, PortfolioAccount
-from backend.portfolio.snapshots import InMemorySnapshotRepository
+from backend.portfolio.snapshots import (
+    InMemorySnapshotRepository,
+    SnapshotAlreadyExists,
+)
 
 
 SCHEDULED = "2026-12-18T12:00:00Z"
@@ -69,4 +81,149 @@ def test_scheduled_snapshot_skips_empty_portfolios(monkeypatch):
     ))
     result = snapshot_lambda_handler({"time": SCHEDULED}, None)
     assert result["outcomes"] == {"created": 0, "already_exists": 0, "skipped": 1}
+
+
+def test_scheduled_snapshot_continues_after_ineligible_portfolios(monkeypatch):
+    import backend.portfolio.lambda_handlers as module
+
+    class MixedProvider:
+        def get_record(self, asset_id):
+            if asset_id == "stock:MISSING":
+                raise KeyError(asset_id)
+            if asset_id == "stock:STALE":
+                raise MarketPriceError("stale")
+            return Provider().get_record("stock:AAPL")
+
+    accounts = [
+        account({"stock:MISSING": Holding("stock:MISSING", Decimal("1"), Decimal("1"), Decimal("1"), "USD")}),
+        account({"stock:STALE": Holding("stock:STALE", Decimal("1"), Decimal("1"), Decimal("1"), "USD")}),
+        account({"stock:AAPL": Holding("stock:AAPL", Decimal("1"), Decimal("1"), Decimal("1"), "USD")}),
+        account(holdings={}),
+    ]
+    snapshots = InMemorySnapshotRepository()
+    monkeypatch.setattr(module, "_snapshot_dependencies", (
+        Repository(accounts), snapshots, MixedProvider(),
+    ))
+
+    result = snapshot_lambda_handler({"time": SCHEDULED}, None)
+
+    assert result["outcomes"] == {"created": 1, "already_exists": 0, "skipped": 3}
+    assert len(snapshots.list("p1")) == 1
+
+
+@pytest.mark.parametrize(
+    ("timestamp", "expected"),
+    [
+        (SCHEDULED, NOW),
+        ("2026-12-18T12:00:00.250000Z", datetime(2026, 12, 18, 12, 0, 0, 250000, tzinfo=timezone.utc)),
+    ],
+)
+def test_scheduled_time_parses_utc_iso_timestamps(timestamp, expected):
+    assert _scheduled_time({"time": timestamp}) == expected
+
+
+@pytest.mark.parametrize("timestamp", ["yesterday", "2026-12-18T12:00:00+07:00"])
+def test_scheduled_time_rejects_malformed_or_non_utc_values(timestamp):
+    with pytest.raises(ValueError):
+        _scheduled_time({"time": timestamp})
+
+
+def test_scheduled_snapshot_skips_future_quotes_and_counts_duplicate_writes(monkeypatch):
+    import backend.portfolio.lambda_handlers as module
+
+    future = NOW + timedelta(minutes=1)
+
+    class FutureProvider:
+        def get_record(self, asset_id):
+            return SimpleNamespace(
+                price=Decimal("120"), currency="USD", timestamp=future,
+                fetched_at=future,
+            )
+
+    class DuplicateSnapshotRepository:
+        def add(self, snapshot):
+            raise SnapshotAlreadyExists("already stored")
+
+    # The future-price portfolio is skipped, while a duplicate insert is counted
+    # as an idempotent outcome rather than aborting the invocation.
+    monkeypatch.setattr(module, "_snapshot_dependencies", (
+        Repository([account()]), DuplicateSnapshotRepository(), FutureProvider(),
+    ))
+    result = snapshot_lambda_handler({"time": SCHEDULED}, None)
+    assert result["outcomes"] == {"created": 0, "already_exists": 0, "skipped": 1}
+
+    class ConditionalFailureRepository:
+        def add(self, snapshot):
+            raise ClientError(
+                {"Error": {"Code": "ConditionalCheckFailedException", "Message": "duplicate"}},
+                "PutItem",
+            )
+
+    monkeypatch.setattr(module, "_snapshot_dependencies", (
+        Repository([account()]), ConditionalFailureRepository(), Provider(),
+    ))
+    duplicate = snapshot_lambda_handler({"time": SCHEDULED}, None)
+    assert duplicate["outcomes"] == {"created": 0, "already_exists": 1, "skipped": 0}
+
+
+def test_scheduled_snapshot_skips_invalid_portfolio_currency_and_propagates_storage_errors(monkeypatch):
+    import backend.portfolio.lambda_handlers as module
+
+    monkeypatch.setattr(module, "_snapshot_dependencies", (
+        Repository([replace(account(), currency="US")]),
+        InMemorySnapshotRepository(),
+        Provider(),
+    ))
+    invalid = snapshot_lambda_handler({"time": SCHEDULED}, None)
+    assert invalid["outcomes"] == {"created": 0, "already_exists": 0, "skipped": 1}
+
+    class UnavailableSnapshotRepository:
+        def add(self, snapshot):
+            raise ClientError(
+                {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
+                "PutItem",
+            )
+
+    monkeypatch.setattr(module, "_snapshot_dependencies", (
+        Repository([account()]), UnavailableSnapshotRepository(), Provider(),
+    ))
+    with pytest.raises(ClientError):
+        snapshot_lambda_handler({"time": SCHEDULED}, None)
+
+
+def test_api_lambda_initializes_once_and_logs_only_route_root(monkeypatch):
+    import backend.portfolio.lambda_handlers as module
+
+    built = Mock(return_value=lambda event, context: {"statusCode": 403, "body": "{}"})
+    logged = Mock()
+    monkeypatch.setattr(module, "_api_handler", None)
+    monkeypatch.setattr(module, "_build_api_handler", built)
+    monkeypatch.setattr(module.logger, "info", logged)
+    event = {
+        "httpMethod": "GET",
+        "path": "/prod/portfolios/private-portfolio-id",
+        "requestContext": {"requestId": "request-1"},
+        "body": "sensitive-request-body",
+    }
+
+    first = lambda_handler(event, None)
+    second = lambda_handler(event, None)
+
+    assert first["statusCode"] == second["statusCode"] == 403
+    built.assert_called_once_with()
+    logged.assert_called()
+    log_entry = logged.call_args.args[0]
+    assert '"operation":"GET /prod"' in log_entry or '"operation":"GET /portfolios"' in log_entry
+    assert "private-portfolio-id" not in log_entry
+    assert "sensitive-request-body" not in log_entry
+
+
+@pytest.mark.parametrize(
+    ("status", "category"),
+    [(200, None), (400, "validation"), (401, "authorization"),
+     (403, "authorization"), (409, "conflict"), (503, "dependency"),
+     (500, "server")],
+)
+def test_api_log_error_category_matches_response_status(status, category):
+    assert _error_category(status) == category
 

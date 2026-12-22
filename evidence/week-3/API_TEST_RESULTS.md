@@ -1,20 +1,16 @@
 # Portfolio API handler test results
 
-The API tests call the Lambda proxy handler with API Gateway-shaped events and
-an in-memory service/repository. This verifies handler/service behavior; it is
-not a network/API Gateway/Cognito integration test.
+The API tests use API Gateway-shaped events and an in-memory portfolio service.
+They verify local handler behavior and do not represent HTTP, Cognito, or
+deployed API Gateway integration tests.
 
-The tests cover authenticated list/create/rename/delete, caller-derived owner
-identity (rejecting a client-supplied owner), required transaction idempotency
-key, duplicate transaction conflict (the duplicate is not written, but the
-API responds `409` rather than replaying the first success response), oversell
-rejection, request validation,
-malformed JSON, status mapping, P&L/performance routes, and cross-user denial.
-The latest added test checks another user's access against PATCH, DELETE,
-transaction history, P&L, performance, and trade creation. Forbidden response
-bodies do not include the target portfolio ID.
+Coverage includes authenticated portfolio operations; rejecting client-supplied
+owners; denying another user on portfolio rename, delete, transactions, P&L,
+performance and trade creation; invalid JSON/body fields; transaction
+idempotency, duplicates and oversells; and P&L behavior for empty portfolios,
+missing price service and stale prices. Unexpected service errors are returned
+without exposing their detail.
 
-Result: included in `120 passed` for
-`python -m pytest -q --cov=backend.portfolio --cov-branch`. The tests do not
-prove deployed Cognito authorizer configuration, CORS, API Gateway route
-mapping, IAM, or request behavior over HTTP.
+Current full suite: **149 passed**. `backend.portfolio.api` coverage is **79%**
+with branch coverage enabled. See `PYTEST_RESULTS.txt` and `COVERAGE_REPORT.txt`
+for the full run summary. Live AWS, Cognito and HTTP behavior remain unverified.

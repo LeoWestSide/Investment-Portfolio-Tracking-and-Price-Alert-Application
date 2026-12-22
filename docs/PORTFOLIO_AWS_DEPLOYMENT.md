@@ -13,7 +13,8 @@ API; it does not adopt existing tables or touch TV2 resources.
   builder; this workspace lacks Docker.
 - An active Learner Lab session, existing LabRole ARN and existing Cognito user
   pool ARN. No IAM user/role or identity pool is created by this stack.
-- Confirm `us-east-1` or `us-west-2` with the group.
+- The readiness check targets `us-east-1`; confirm the deployment region with
+  the group before preparing a stack.
 - Agree the EventBridge snapshot cadence and stock/crypto freshness limits.
 - Pick a stack name unique to the group's account and an exact HTTPS dashboard
   origin. Do not pass API keys or AWS credentials as template parameters.
@@ -29,11 +30,13 @@ API; it does not adopt existing tables or touch TV2 resources.
 .\scripts\build_portfolio_stack.ps1
 ```
 
-The readiness script makes read-only STS and, when role/table parameters are
-supplied, IAM policy-simulation calls. It suppresses caller identity details.
-Simulation requires `iam:SimulatePrincipalPolicy`; a denied/unavailable
-simulation is reported as unverified rather than treated as permission to
-deploy.
+The readiness script checks STS and makes a read-only, strongly consistent
+`GetItem` probe against the existing TV2 `LatestPrices` table (default name
+`LatestPrices`; override it with `-LatestPricesTableName`). It suppresses
+caller identity, response data and raw AWS errors. Optional IAM policy
+simulation runs when `LabRoleArn` and `StackName` are supplied; it requires
+`iam:SimulatePrincipalPolicy`. A denied or unavailable simulation blocks the
+readiness result; it is not treated as permission to deploy.
 
 On 2026-12-18, `sam validate --lint` and
 `scripts/build_portfolio_stack.ps1` in local mode passed. The local
