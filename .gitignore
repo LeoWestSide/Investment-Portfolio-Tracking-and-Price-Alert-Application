@@ -37,3 +37,7 @@ lambda_build/
 notification_result.json
 
 TV2-AlertEvaluator.zip
+
+# TV2 AlertEvaluator deployment artifacts
+lambda_package_alert_evaluator/
+tv2_alert_evaluator*.zip

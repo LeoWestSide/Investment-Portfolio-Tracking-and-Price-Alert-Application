@@ -1,4 +1,4 @@
-
+﻿
 import logging
 from decimal import Decimal
 from datetime import datetime, timezone
@@ -288,16 +288,13 @@ class AlertRulesRepository:
             key: serializer.serialize(value)
             for key, value in expression_values.items()
         }
-
         try:
             self.table.meta.client.transact_write_items(
                 TransactItems=[
                     {
                         "Update": {
                             "TableName": self.table.name,
-                            "Key": {
-                                "alert_id": {"S": alert_id}
-                            },
+                            "Key": {"alert_id": alert_id},
                             "UpdateExpression": (
                                 "SET " + ", ".join(set_expressions)
                             ),
@@ -306,16 +303,13 @@ class AlertRulesRepository:
                                 "AND #version = :expected_version"
                             ),
                             "ExpressionAttributeNames": expression_names,
-                            "ExpressionAttributeValues": serialized_values,
+                            "ExpressionAttributeValues": expression_values,
                         }
                     },
                     {
                         "Put": {
                             "TableName": history_repo.table.name,
-                            "Item": {
-                                key: serializer.serialize(value)
-                                for key, value in prepared_event.items()
-                            },
+                            "Item": prepared_event,
                             "ConditionExpression": (
                                 "attribute_not_exists(alert_id) "
                                 "AND attribute_not_exists(event_id)"
@@ -329,6 +323,13 @@ class AlertRulesRepository:
 
         except ClientError as exc:
             error_code = exc.response.get("Error", {}).get("Code")
+
+            logger.exception(
+                "Alert transaction failed: "
+                "error_code=%s, cancellation_reasons=%s",
+                error_code,
+                exc.response.get("CancellationReasons"),
+            )
 
             if error_code == "TransactionCanceledException":
                 cancellation_reasons = exc.response.get(

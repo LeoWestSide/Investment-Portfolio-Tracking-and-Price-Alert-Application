@@ -1,5 +1,6 @@
 
 import os
+import logging
 
 import boto3
 from dotenv import load_dotenv
@@ -8,6 +9,10 @@ from backend.alerts.alert_rules_repo import AlertRulesRepository
 from backend.alerts.alert_history_repo import AlertHistoryRepository
 from backend.alerts.alert_evaluation_service import AlertEvaluationService
 from backend.storage.latest_prices_repo import LatestPricesRepository
+
+
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
 
 
 def create_alert_evaluation_service():
@@ -41,6 +46,15 @@ def create_alert_evaluation_service():
     rules_table = dynamodb.Table(rules_table_name)
     prices_table = dynamodb.Table(prices_table_name)
     history_table = dynamodb.Table(history_table_name)
+
+    logger.info(
+        "Alert evaluation dependencies initialized: "
+        "AlertRules=%s, LatestPrices=%s, AlertHistory=%s, region=%s",
+        rules_table.name,
+        prices_table.name,
+        history_table.name,
+        rules_table.meta.client.meta.region_name,
+    )
 
     rules_repo = AlertRulesRepository(rules_table)
     prices_repo = LatestPricesRepository(prices_table)
