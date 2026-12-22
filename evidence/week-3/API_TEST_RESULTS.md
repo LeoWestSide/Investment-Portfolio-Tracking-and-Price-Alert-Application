@@ -11,6 +11,9 @@ idempotency, duplicates and oversells; and P&L behavior for empty portfolios,
 missing price service and stale prices. Unexpected service errors are returned
 without exposing their detail.
 
-Current full suite: **149 passed**. `backend.portfolio.api` coverage is **79%**
-with branch coverage enabled. See `PYTEST_RESULTS.txt` and `COVERAGE_REPORT.txt`
-for the full run summary. Live AWS, Cognito and HTTP behavior remain unverified.
+Current full suite: **165 passed**. `backend.portfolio.api` coverage is **81%**
+with branch coverage enabled. The TV2 LatestPrices contract integration test
+drives all four asset fixtures through the dashboard valuation route and
+scheduled snapshot path using a fake DynamoDB table. Live AWS, Cognito and HTTP
+behavior remain unverified. See `PYTEST_RESULTS.txt` and `COVERAGE_REPORT.txt`
+for the full run summary.

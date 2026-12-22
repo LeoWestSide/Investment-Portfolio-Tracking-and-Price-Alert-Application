@@ -7,9 +7,14 @@ from unittest.mock import Mock
 import pytest
 from botocore.exceptions import ClientError
 
-from backend.portfolio.exceptions import MarketPriceError, ValidationError
+from backend.portfolio.exceptions import (
+    MarketDataUnavailableError,
+    MarketPriceError,
+    ValidationError,
+)
 from backend.portfolio.lambda_handlers import (
     _error_category,
+    _latest_prices_table_reference,
     _scheduled_time,
     lambda_handler,
     snapshot_lambda_handler,
@@ -226,4 +231,42 @@ def test_api_lambda_initializes_once_and_logs_only_route_root(monkeypatch):
 )
 def test_api_log_error_category_matches_response_status(status, category):
     assert _error_category(status) == category
+
+
+def test_latest_prices_table_reference_accepts_name_or_arn_and_checks_arn_region(monkeypatch):
+    monkeypatch.setenv("AWS_REGION", "us-east-1")
+    monkeypatch.setenv("LATEST_PRICES_TABLE", "LatestPrices")
+    monkeypatch.delenv("LATEST_PRICES_TABLE_ARN", raising=False)
+    assert _latest_prices_table_reference() == "LatestPrices"
+
+    table_arn = f"arn:aws:dynamodb:us-east-1:{'0' * 12}:table/LatestPrices"
+    monkeypatch.setenv("LATEST_PRICES_TABLE_ARN", table_arn)
+    assert _latest_prices_table_reference() == table_arn
+
+    monkeypatch.setenv(
+        "LATEST_PRICES_TABLE_ARN",
+        f"arn:aws:dynamodb:us-west-2:{'0' * 12}:table/LatestPrices",
+    )
+    with pytest.raises(ValidationError, match="region does not match"):
+        _latest_prices_table_reference()
+
+
+def test_snapshot_lambda_propagates_latest_prices_access_failure_for_retry(monkeypatch):
+    import backend.portfolio.lambda_handlers as module
+
+    class UnavailableProvider:
+        def get_record(self, asset_id):
+            raise MarketDataUnavailableError(
+                "LatestPrices read access is not authorized",
+                reason="access_denied",
+            )
+
+    monkeypatch.setattr(module, "_snapshot_dependencies", (
+        Repository([account()]), InMemorySnapshotRepository(), UnavailableProvider(),
+    ))
+
+    with pytest.raises(MarketDataUnavailableError) as error:
+        snapshot_lambda_handler({"time": SCHEDULED}, None)
+
+    assert error.value.reason == "access_denied"
 

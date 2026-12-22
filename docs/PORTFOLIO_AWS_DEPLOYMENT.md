@@ -32,11 +32,28 @@ API; it does not adopt existing tables or touch TV2 resources.
 
 The readiness script checks STS and makes a read-only, strongly consistent
 `GetItem` probe against the existing TV2 `LatestPrices` table (default name
-`LatestPrices`; override it with `-LatestPricesTableName`). It suppresses
-caller identity, response data and raw AWS errors. Optional IAM policy
+`LatestPrices`; `-LatestPricesTableName` accepts a table name or ARN). It
+suppresses caller identity, response data and raw AWS errors. Optional IAM policy
 simulation runs when `LabRoleArn` and `StackName` are supplied; it requires
 `iam:SimulatePrincipalPolicy`. A denied or unavailable simulation blocks the
 readiness result; it is not treated as permission to deploy.
+
+After obtaining an active Learner Lab session and agreeing the stock/crypto
+freshness limits, the optional live smoke test reads the four shared asset keys
+only. It checks STS first and exits without a DynamoDB call if credentials are
+missing or expired:
+
+```powershell
+$env:AWS_REGION = "us-east-1"
+$env:LATEST_PRICES_TABLE_ARN = "<existing TV2 table ARN>"
+$env:STOCK_MAX_AGE_SECONDS = "<agreed stock age>"
+$env:CRYPTO_MAX_AGE_SECONDS = "<agreed crypto age>"
+.\.venv\Scripts\python.exe scripts/smoke_test_latest_prices.py
+```
+
+The table reference can also be supplied through `LATEST_PRICES_TABLE`. The
+smoke test does not print account IDs, prices or raw AWS errors, and never
+writes to LatestPrices.
 
 On 2026-12-18, `sam validate --lint` and
 `scripts/build_portfolio_stack.ps1` in local mode passed. The local

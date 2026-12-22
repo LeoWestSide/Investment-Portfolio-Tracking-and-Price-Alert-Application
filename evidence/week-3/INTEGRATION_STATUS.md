@@ -1,8 +1,45 @@
 # TV1/TV2 integration status
 
+## 2026-12-22 LatestPrices integration update
+
+TV2 supplied the live table contract for AWS Academy Learner Lab in
+`us-east-1`: table `LatestPrices`, partition key `asset_id` (String), and no
+sort key. Items contain `asset_id`, `asset_type`, `currency`, numeric `price`,
+`source`, `symbol`, `timestamp`, and `fetched_at`. The supplied asset set is
+`crypto:BTC`, `crypto:ETH`, `stock:AAPL`, and `stock:TSLA`. The table ARN and
+account identifier are intentionally not repeated in this public handover.
+
+TV1's adapter now reads each exact `asset_id` with a strongly consistent,
+read-only `GetItem`. DynamoDB Number values remain `Decimal`; missing items
+raise a missing-price error and never become zero. Currency, canonical asset
+identity, UTC timestamps, future timestamps, and positive finite prices are
+validated. Freshness is based on `fetched_at`. `timestamp` is still checked
+for valid UTC form and future values, but its age does not replace the
+`fetched_at` freshness check. AccessDenied and ResourceNotFound are surfaced as
+sanitized dependency failures; the scheduled snapshot Lambda propagates those
+failures so its configured retry can run.
+
+Lambda configuration accepts either `LATEST_PRICES_TABLE` or
+`LATEST_PRICES_TABLE_ARN`; the SAM parameter `LatestPricesTableName` accepts a
+table name or ARN and passes it through without embedding an account ID.
+Dashboard P&L responses now include unrealized ROI over open cost basis and
+the per-asset `fetched_at` values. Snapshots use the same adapter and reject
+missing or ineligible prices.
+
+`tests/integration/test_tv2_latest_prices_contract.py` exercises all four
+schema fixtures through the adapter, dashboard API and scheduled snapshot
+path. It uses a fake DynamoDB table and is mock-backed contract integration,
+not an AWS integration result. `scripts/smoke_test_latest_prices.py` is the
+separate live smoke command; it calls STS first and skips all DynamoDB reads if
+credentials or identity are unavailable. The current environment returned no
+usable STS credentials, so live reads and cross-account authorization remain
+unverified. A future cross-account AccessDenied result must be resolved through
+the approved caller `dynamodb:GetItem` permission and the existing TV2 table
+resource policy; this work makes no IAM or resource-policy changes.
+
 Refs inspected after `git fetch --all --prune`:
 
-- TV1 `origin/feature/portfolio`: `c653840` at the start of this continuation.
+- TV1 `origin/feature/portfolio`: `5d082be` at the start of this integration.
 - TV2 `origin/main`: `50a7efb`.
 - TV2 `origin/feature/market-alert`: `69480a7`.
 - `origin/develop`: `0fd6dd1`, the shared foundation; no TV1 Portfolio code.

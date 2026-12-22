@@ -1,39 +1,37 @@
-# Week 3 verification
+# Week 3 verification — TV2 LatestPrices integration
 
 Run date: 2026-12-22 (Asia/Bangkok). Branch: `feature/portfolio`.
-Starting feature commit: `63c9f04` (`fix(portfolio): default SAM build to local mode`).
+Starting commit: `5d082be`.
 
-## Checks run today
+## Checks
 
 | Check | Result |
 |---|---|
-| `git status --short --branch` and branch check | PASS: `feature/portfolio`; before edits HEAD matched `origin/feature/portfolio` at `63c9f04` |
-| `git fetch origin` | PASS: remote refs fetched; no merge performed |
-| `python -m pytest -q --cov=backend.portfolio --cov-branch --cov-report=term-missing` | PASS: 149 passed in 4.51s; total branch-aware coverage 82% |
-| `backend.portfolio.api` coverage | 79% |
-| `backend.portfolio.lambda_handlers` coverage | 87% |
-| `backend.portfolio.cost_basis` coverage | 100% |
-| PowerShell parser for `scripts/check_portfolio_aws_readiness.ps1` | PASS |
-| `sam validate --lint --template-file infrastructure/portfolio.yaml` | PASS: valid SAM template |
+| Full pytest with branch coverage | PASS: 165 passed in 4.68s |
+| Total branch-aware coverage | 82% (`backend.portfolio`) |
+| API coverage | 81% |
+| LatestPrices adapter coverage | 85% |
+| Service coverage | 88% |
+| Lambda handler coverage | 87% |
+| `sam validate --lint --template-file infrastructure/portfolio.yaml` | PASS |
 | `sam build --template-file infrastructure/portfolio.yaml` | PASS: both Lambda artifacts built locally |
-| AWS readiness script in `us-east-1` | BLOCKED as expected: AWS CLI and SAM CLI found; credentials not configured; STS unavailable; LatestPrices read skipped |
+| PowerShell parser and readiness check | PASS for parser; AWS readiness blocked because credentials are unavailable |
+| Mock contract integration | PASS: four asset fixtures through API valuation and scheduled snapshot |
 
-The pytest run covers absent and stale price behavior, malformed and invalid
-transaction requests, duplicate and oversell conflicts, and cross-user denial
-on portfolio routes. New Lambda tests exercise scheduled snapshots with missing,
-stale and future quotes, invalid portfolio data, idempotent writes, and storage
-errors. The `cost_basis.py` branches now have direct tests.
+The contract tests use local schema fixtures and a fake DynamoDB table. They
+verify exact-key strongly consistent `GetItem`, `Decimal` prices, freshness
+from `fetched_at`, invalid/missing data, AccessDenied and
+ResourceNotFoundException handling, realized/unrealized P&L, ROI, API quote
+times and snapshot totals. They do not contact AWS.
 
-Tool versions reported locally: Python 3.12.10, AWS CLI 2.44.3, and AWS SAM
-CLI 1.175.0. SAM validation/build used telemetry disabled and an APPDATA
-directory under TEMP. SAM's first build attempt could not resolve the pinned
-`boto3==1.44.22` package in the restricted network; retrying with approved
-package-index access succeeded. This only produced local `.aws-sam` artifacts.
+## AWS boundary
 
-The readiness script reported `AWS credentials: not configured`. It did not
-call DynamoDB because STS identity was unavailable. The `ExpiredToken` path is
-implemented but could not be exercised without an expired AWS session. No AWS
-resources were created, changed, deployed, or deleted. The optional IAM policy
-simulation was not requested. No AWS-backed LatestPrices result is claimed.
+The STS identity check returned no usable credentials. Account comparison and
+live DynamoDB reads therefore did not run. The read-only smoke test is
+implemented and fake-session tested; it was not run against AWS. No account
+ID, credentials or raw AWS errors are recorded. No IAM/resource policy was
+changed, no AWS resources were deployed, no TV2 source was changed, and `main`
+was not merged.
 
-No TV2 source files were changed and `main` was not merged.
+SAM build required package-index access for the pinned backend dependency; the
+successful build wrote only local `.aws-sam` artifacts.

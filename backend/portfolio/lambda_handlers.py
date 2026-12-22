@@ -7,6 +7,7 @@ from decimal import Decimal
 import json
 import logging
 import os
+import re
 from time import perf_counter
 
 import boto3
@@ -14,7 +15,7 @@ from botocore.exceptions import ClientError
 
 from .accounts import DynamoDBPortfolioAccountRepository
 from .api import handler
-from .exceptions import MarketPriceError, ValidationError
+from .exceptions import MarketDataUnavailableError, MarketPriceError, ValidationError
 from .latest_prices import DynamoDBLatestPriceProvider
 from .service import PortfolioService
 from .snapshots import (
@@ -37,6 +38,26 @@ def _configured_ages() -> dict[str, timedelta]:
     }
 
 
+def _latest_prices_table_reference() -> str:
+    reference = (
+        os.getenv("LATEST_PRICES_TABLE_ARN")
+        or os.getenv("LATEST_PRICES_TABLE")
+        or ""
+    ).strip()
+    arn_match = re.fullmatch(
+        r"arn:[a-z0-9-]+:dynamodb:([a-z0-9-]+):\d{12}:table/[A-Za-z0-9_.-]{3,255}",
+        reference,
+    )
+    if arn_match:
+        configured_region = os.getenv("AWS_REGION")
+        if configured_region and arn_match.group(1) != configured_region:
+            raise ValidationError("LatestPrices table ARN region does not match AWS_REGION")
+        return reference
+    if re.fullmatch(r"[A-Za-z0-9_.-]{3,255}", reference):
+        return reference
+    raise ValidationError("LATEST_PRICES_TABLE or LATEST_PRICES_TABLE_ARN must identify a table")
+
+
 def _build_api_handler():
     dynamodb = boto3.resource("dynamodb", region_name=os.getenv("AWS_REGION"))
     client = boto3.client("dynamodb", region_name=os.getenv("AWS_REGION"))
@@ -51,7 +72,7 @@ def _build_api_handler():
         DynamoDBSnapshotRepository(dynamodb.Table(os.environ["PORTFOLIO_SNAPSHOTS_TABLE"])),
     )
     provider = DynamoDBLatestPriceProvider(
-        dynamodb.Table(os.environ["LATEST_PRICES_TABLE"]),
+        dynamodb.Table(_latest_prices_table_reference()),
         max_age_by_asset_type=_configured_ages(),
     )
     api_handler = handler(
@@ -133,6 +154,8 @@ def snapshot_lambda_handler(event, context):
             logger.warning(json.dumps({
                 "operation": "snapshot", "outcome": "missing_price",
             }))
+        except MarketDataUnavailableError:
+            raise
         except MarketPriceError:
             outcomes["skipped"] += 1
             logger.warning(json.dumps({
@@ -174,7 +197,7 @@ def _build_snapshot_dependencies():
         dynamodb.Table(os.environ["PORTFOLIO_SNAPSHOTS_TABLE"])
     )
     provider = DynamoDBLatestPriceProvider(
-        dynamodb.Table(os.environ["LATEST_PRICES_TABLE"]),
+        dynamodb.Table(_latest_prices_table_reference()),
         max_age_by_asset_type=_configured_ages(),
     )
     return repository, snapshots, provider

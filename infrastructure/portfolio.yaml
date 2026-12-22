@@ -17,7 +17,7 @@ Parameters:
     Description: Exact dashboard origin, including scheme; wildcard origins are not supported.
   LatestPricesTableName:
     Type: String
-    Description: Existing TV2 LatestPrices table. The stack does not create or modify it.
+    Description: Existing TV2 LatestPrices table name or ARN. The stack does not create or modify it.
   SnapshotScheduleExpression:
     Type: String
     Description: Required EventBridge schedule expression; choose the cadence with the team.

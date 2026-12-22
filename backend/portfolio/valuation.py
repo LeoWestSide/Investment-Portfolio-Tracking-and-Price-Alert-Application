@@ -52,6 +52,11 @@ def value_portfolio(
         remaining_cost_basis += holding.remaining_cost_basis
 
     total_asset_value = sum(asset_values.values(), ZERO)
+    unrealized_roi_percent = (
+        unrealized_pnl_total / remaining_cost_basis * Decimal("100")
+        if remaining_cost_basis != ZERO
+        else ZERO
+    )
     weights = (
         {
             asset_id: market_value / total_asset_value
@@ -67,5 +72,6 @@ def value_portfolio(
         "total_asset_market_value": total_asset_value,
         "remaining_cost_basis": remaining_cost_basis,
         "unrealized_pnl": unrealized_pnl_total,
+        "unrealized_roi_percent": unrealized_roi_percent,
         "asset_weights": weights,
     }

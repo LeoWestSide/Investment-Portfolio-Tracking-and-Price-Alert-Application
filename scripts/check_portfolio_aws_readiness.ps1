@@ -101,10 +101,32 @@ if ($aws) {
 }
 
 if ($identity -and $identity.Account) {
-  if ($LatestPricesTableName -notmatch '^[A-Za-z0-9_.-]{3,255}$') {
-    Write-Host "TV2 LatestPrices GetItem: not checked (invalid table name)"
-    $blockers.Add("supply a valid LatestPrices table name")
+  $latestPricesResourceArn = $null
+  $latestPricesTableArnMatch = [regex]::Match(
+    $LatestPricesTableName,
+    '^arn:[a-z0-9-]+:dynamodb:([^:]+):(\d{12}):table/([A-Za-z0-9_.-]{3,255})$'
+  )
+  if ($latestPricesTableArnMatch.Success) {
+    if ($latestPricesTableArnMatch.Groups[1].Value -ne $Region) {
+      Write-Host "TV2 LatestPrices GetItem: not checked (table ARN region differs from target region)"
+      $blockers.Add("supply a LatestPrices ARN in the target region")
+    } else {
+      $latestPricesResourceArn = $LatestPricesTableName
+      if ($latestPricesTableArnMatch.Groups[2].Value -eq $identity.Account) {
+        Write-Host "TV2 LatestPrices table account scope: same-account"
+      } else {
+        Write-Host "TV2 LatestPrices table account scope: cross-account; read-only access will be checked"
+      }
+    }
+  } elseif ($LatestPricesTableName -match '^[A-Za-z0-9_.-]{3,255}$') {
+    $latestPricesResourceArn = "arn:aws:dynamodb:${Region}:$($identity.Account):table/${LatestPricesTableName}"
+    Write-Host "TV2 LatestPrices table account scope: name-based reference (current account)"
   } else {
+    Write-Host "TV2 LatestPrices GetItem: not checked (invalid table name or ARN)"
+    $blockers.Add("supply a valid LatestPrices table name or DynamoDB table ARN")
+  }
+
+  if ($latestPricesResourceArn) {
     $probeKey = '{"asset_id":{"S":"stock:AWS-READINESS-PROBE"}}'
     $probeResult = Invoke-CapturedCommand -CommandPath $aws.Source -Arguments @(
       "dynamodb", "get-item", "--region", $Region, "--table-name", $LatestPricesTableName,
@@ -120,7 +142,8 @@ if ($identity -and $identity.Account) {
       Write-Host "TV2 LatestPrices GetItem: blocked (AWS credentials unavailable)"
       $blockers.Add("configure AWS credentials before checking LatestPrices")
     } elseif ($probeText -match '(?i)AccessDenied|not authorized|UnauthorizedOperation') {
-      Write-Host "TV2 LatestPrices GetItem: denied (GetItem permission is not available)"
+      Write-Host "TV2 LatestPrices GetItem: denied (dynamodb:GetItem is not authorized)"
+      Write-Host "Check the caller's GetItem policy and the existing TV2 table resource policy; no IAM policy was changed."
       $blockers.Add("grant the approved read-only GetItem access to the existing LatestPrices table")
     } elseif ($probeText -match '(?i)ResourceNotFoundException|Cannot do operations on a non-existent table') {
       Write-Host "TV2 LatestPrices GetItem: table not found in the selected region"
@@ -150,7 +173,11 @@ if ($LabRoleArn -and $StackName) {
     $portfolioTable = "arn:aws:dynamodb:${Region}:${account}:table/${StackName}-Portfolios"
     $transactionTable = "arn:aws:dynamodb:${Region}:${account}:table/${StackName}-Transactions"
     $snapshotTable = "arn:aws:dynamodb:${Region}:${account}:table/${StackName}-PortfolioSnapshots"
-    $latestPricesTable = "arn:aws:dynamodb:${Region}:${account}:table/${LatestPricesTableName}"
+    $latestPricesTable = if ($latestPricesResourceArn) {
+      $latestPricesResourceArn
+    } else {
+      "arn:aws:dynamodb:${Region}:${account}:table/${LatestPricesTableName}"
+    }
     $apiLog = "arn:aws:logs:${Region}:${account}:log-group:/aws/lambda/${StackName}-PortfolioApiFunction:*"
     $snapshotLog = "arn:aws:logs:${Region}:${account}:log-group:/aws/lambda/${StackName}-PortfolioSnapshotFunction:*"
     $groups = @(

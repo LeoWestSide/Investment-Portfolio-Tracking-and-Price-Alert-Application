@@ -7,7 +7,9 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import re
 
-from .exceptions import MarketPriceError
+from botocore.exceptions import BotoCoreError, ClientError
+
+from .exceptions import MarketDataUnavailableError, MarketPriceError
 
 
 _ASSET_ID = re.compile(r"^(stock|crypto):([A-Z0-9][A-Z0-9._-]*)$")
@@ -56,9 +58,31 @@ class DynamoDBLatestPriceProvider:
         if match is None:
             raise MarketPriceError("asset_id is not canonical")
         asset_type, symbol = match.groups()
-        response = self._table.get_item(
-            Key={"asset_id": asset_id}, ConsistentRead=True
-        )
+        try:
+            response = self._table.get_item(
+                Key={"asset_id": asset_id}, ConsistentRead=True
+            )
+        except ClientError as error:
+            code = error.response.get("Error", {}).get("Code", "")
+            if code in {"AccessDenied", "AccessDeniedException", "UnauthorizedOperation"}:
+                raise MarketDataUnavailableError(
+                    "LatestPrices read access is not authorized",
+                    reason="access_denied",
+                ) from error
+            if code == "ResourceNotFoundException":
+                raise MarketDataUnavailableError(
+                    "LatestPrices table is unavailable",
+                    reason="table_not_found",
+                ) from error
+            raise MarketDataUnavailableError(
+                "LatestPrices read is unavailable",
+                reason="service_unavailable",
+            ) from error
+        except BotoCoreError as error:
+            raise MarketDataUnavailableError(
+                "LatestPrices read is unavailable",
+                reason="service_unavailable",
+            ) from error
         row = response.get("Item")
         if not isinstance(row, dict):
             raise KeyError(asset_id)
@@ -100,7 +124,7 @@ class DynamoDBLatestPriceProvider:
         if timestamp > now or fetched_at > now:
             raise MarketPriceError("LatestPrices timestamp is in the future")
         max_age = self._max_age[asset_type]
-        if now - fetched_at > max_age or now - timestamp > max_age:
+        if now - fetched_at > max_age:
             raise MarketPriceError("LatestPrices record is stale")
         return LatestPrice(
             asset_id=asset_id,

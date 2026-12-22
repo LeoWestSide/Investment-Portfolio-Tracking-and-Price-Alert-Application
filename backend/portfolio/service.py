@@ -204,6 +204,8 @@ class PortfolioService:
         holdings = self.get_holdings(portfolio_id)
         prices: dict[str, object] = {}
         currencies: dict[str, str] = {}
+        price_timestamps: dict[str, datetime] = {}
+        get_record = getattr(provider, "get_record", None)
         for asset_id in holdings:
             if asset_id not in max_age_by_asset:
                 raise ValidationError(f"Missing freshness policy for {asset_id}")
@@ -213,7 +215,13 @@ class PortfolioService:
                     f"Freshness policy for {asset_id} must be a positive timedelta"
                 )
             try:
-                price, currency, timestamp = provider.get_latest_price(asset_id)
+                if callable(get_record):
+                    quote = get_record(asset_id)
+                    price = quote.price
+                    currency = quote.currency
+                    timestamp = quote.fetched_at
+                else:
+                    price, currency, timestamp = provider.get_latest_price(asset_id)
             except KeyError as error:
                 raise MarketPriceError(
                     f"Missing latest price for {asset_id}"
@@ -235,10 +243,13 @@ class PortfolioService:
             decimal_from(price, f"latest_price for {asset_id}")
             prices[asset_id] = price
             currencies[asset_id] = currency
+            price_timestamps[asset_id] = timestamp
 
-        return self.get_valuation(
+        valuation = self.get_valuation(
             portfolio_id,
             prices,
             currencies,
             portfolio_currency,
         )
+        valuation["asset_price_fetched_at"] = price_timestamps
+        return valuation

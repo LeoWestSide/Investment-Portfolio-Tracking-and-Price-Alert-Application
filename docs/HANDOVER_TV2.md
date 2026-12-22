@@ -3,10 +3,37 @@
 ## Status
 
 The shared specification is [DATA_CONTRACT.md](contracts/DATA_CONTRACT.md)
-(v2.0 proposal). This is a documentation-only handover: no TV2 business logic,
-AWS resource, table, index, or API was implemented or deployed. `backend/alerts/`
-and `backend/market_data/` remain placeholders. Existing TV1 Portfolio data and
-the LatestPrices fixture contract are preserved.
+(v2.0 proposal). This is a documentation-only Alert Engine handover: no TV2
+alert business logic, alert resource, index, or API was implemented here.
+`backend/alerts/` and `backend/market_data/` remain placeholders. Existing TV1
+Portfolio data and the LatestPrices fixture contract are preserved.
+
+## Week 3 LatestPrices integration note
+
+TV2 has now supplied the current LatestPrices table details: AWS Academy
+Learner Lab, `us-east-1`, table `LatestPrices`, partition key `asset_id`
+(String), no sort key, and the existing fields `asset_id`, `asset_type`,
+`currency`, `price` (DynamoDB Number), `source`, `symbol`, `timestamp`, and
+`fetched_at`. The supplied canonical assets are `crypto:BTC`, `crypto:ETH`,
+`stock:AAPL`, and `stock:TSLA`. The table ARN/account identifier is kept out
+of this document.
+
+TV1 consumes this contract with exact-key, strongly consistent `GetItem`
+calls only. The adapter uses `Decimal`, treats missing items as unavailable,
+checks `fetched_at` for freshness, and validates currency, canonical
+`asset_id`, timestamp format/future values, and positive price. It does not
+write to LatestPrices. The table reference is provided at runtime using
+`LATEST_PRICES_TABLE` or `LATEST_PRICES_TABLE_ARN`; the SAM parameter accepts
+either a table name or ARN.
+
+Portfolio API P&L now includes unrealized ROI on open cost basis and per-asset
+fetch times. Scheduled snapshots use the same read adapter. Contract tests
+cover all four supplied assets with local fixtures. These are mock-backed
+tests, not a live TV2 integration. The read-only smoke script checks STS first
+and makes no DynamoDB call without a valid session. STS credentials were
+unavailable in the current workspace, so cross-account access and actual table
+permissions remain for a credentialed smoke run. No TV2 IAM or table policy
+was changed.
 
 ## Implementation boundary
 

@@ -1,32 +1,32 @@
-# AWS deployment readiness
+# AWS readiness and live LatestPrices status
 
-Run date: 2026-12-22 (Asia/Bangkok). Command:
-`./scripts/check_portfolio_aws_readiness.ps1 -Region us-east-1`.
+Run date: 2026-12-22 (Asia/Bangkok). Target region: `us-east-1`.
 
-## Observed results
+TV2 supplied the `LatestPrices` table name/ARN and schema for this integration.
+The ARN and account identifier are intentionally omitted from this public
+evidence.
 
-- AWS CLI 2.44.3 and AWS SAM CLI 1.175.0 are installed and on `PATH`.
-- The requested target region was `us-east-1`.
-- The AWS CLI returned the no-credentials condition. The script reported
-  `AWS credentials: not configured`; it suppressed the raw CLI response and
-  caller identity fields.
-- STS caller identity was unavailable, so the script did not call DynamoDB.
-- Read access to TV2's existing `LatestPrices` table is **not verified**.
-  The read-only, strongly consistent `GetItem` probe only runs after STS
-  succeeds. Supply the actual table name with `-LatestPricesTableName` if it
-  differs from the default `LatestPrices`.
-- IAM policy simulation was not requested. No AWS resources were changed.
+## Observed session status
 
-The script recognizes missing credentials and expired-token responses and
-prints sanitized status only. The missing-credentials path was observed today;
-the expired-token path needs an expired session to exercise. Credentials,
-account ID, identity JSON and raw AWS errors are not included in console output
-or this evidence.
+- AWS CLI and AWS SAM CLI are installed.
+- `aws sts get-caller-identity` returned no usable credentials. The status
+  check suppressed all raw CLI errors and identity fields.
+- Current-account comparison with TV2's table account could not be performed.
+- No DynamoDB `GetItem` was attempted. Live reads and cross-account
+  authorization are **unverified**.
+- `scripts/smoke_test_latest_prices.py` was not run against AWS. It requires
+  valid STS credentials and exits before any DynamoDB call when credentials are
+  missing or expired.
 
-## Local deployment preparation
+The smoke test is covered by fake-session tests only. Contract integration
+tests use local fixtures and a mock DynamoDB table, so they are not evidence of
+AWS reachability or permission. No IAM policy or table resource policy was
+changed, and no AWS resource was deployed or modified.
+
+## Local verification
 
 `sam validate --lint --template-file infrastructure/portfolio.yaml` passed.
-`sam build --template-file infrastructure/portfolio.yaml` passed after package
-index access allowed SAM to resolve the pinned backend requirements. Both are
-local checks. No deploy, changeset, Lambda invocation, or live TV2 table read
-was performed.
+`sam build --template-file infrastructure/portfolio.yaml` passed and built
+both Lambda artifacts locally. The SAM parameter accepts an existing table
+name or ARN; Lambda reads it from `LATEST_PRICES_TABLE` or
+`LATEST_PRICES_TABLE_ARN`.

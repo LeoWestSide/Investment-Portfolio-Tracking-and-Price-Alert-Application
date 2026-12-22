@@ -22,8 +22,8 @@
   test was performed. npm reported the esbuild postinstall script as blocked
   by install-script policy; the production build nevertheless completed.
 - No Docker CLI is installed; SAM local invoke/container build was not run.
-- Current branch-aware coverage is 82% for `backend.portfolio`; API is 79%,
-  Lambda handlers 87%, and `cost_basis.py` is 100%. Coverage is not complete
-  end-to-end assurance.
+- Current branch-aware coverage is 82% for `backend.portfolio`; API is 81%,
+  LatestPrices adapter 85%, service 88%, and Lambda handlers 87%. Coverage is
+  not complete end-to-end assurance.
 - `feature/portfolio` is pushed but unmerged; `main` lacks TV1 Portfolio
   implementation. The TV1/TV2 branch histories diverge.
