@@ -1,22 +1,42 @@
 [
   {
-    "asset_id": "stock:AAPL",
-    "symbol": "AAPL",
-    "asset_type": "stock",
-    "price": "200.00",
+    "asset_id": "crypto:BTC",
+    "asset_type": "crypto",
     "currency": "USD",
+    "price": "95000.00",
+    "source": "fixture",
+    "symbol": "BTC",
     "timestamp": "2026-12-08T08:00:00Z",
-    "fetched_at": "2026-12-08T08:00:05Z",
-    "source": "fixture"
+    "fetched_at": "2026-12-08T08:00:05Z"
   },
   {
-    "asset_id": "crypto:BTC",
-    "symbol": "BTC",
+    "asset_id": "crypto:ETH",
     "asset_type": "crypto",
-    "price": "95000.00",
     "currency": "USD",
+    "price": "3200.00",
+    "source": "fixture",
+    "symbol": "ETH",
     "timestamp": "2026-12-08T08:00:00Z",
-    "fetched_at": "2026-12-08T08:00:05Z",
-    "source": "fixture"
+    "fetched_at": "2026-12-08T08:00:05Z"
+  },
+  {
+    "asset_id": "stock:AAPL",
+    "asset_type": "stock",
+    "currency": "USD",
+    "price": "200.00",
+    "source": "fixture",
+    "symbol": "AAPL",
+    "timestamp": "2026-12-08T07:00:00Z",
+    "fetched_at": "2026-12-08T08:00:05Z"
+  },
+  {
+    "asset_id": "stock:TSLA",
+    "asset_type": "stock",
+    "currency": "USD",
+    "price": "320.00",
+    "source": "fixture",
+    "symbol": "TSLA",
+    "timestamp": "2026-12-08T08:00:00Z",
+    "fetched_at": "2026-12-08T08:00:05Z"
   }
 ]
