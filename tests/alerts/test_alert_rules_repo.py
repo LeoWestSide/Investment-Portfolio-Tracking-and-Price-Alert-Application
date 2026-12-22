@@ -199,7 +199,7 @@ def test_update_rule_success(repository, mock_table):
     assert kwargs["ReturnValues"] == "ALL_NEW"
     assert kwargs["ExpressionAttributeValues"][":owner_id"] == "user-001"
     assert kwargs["ExpressionAttributeValues"][":expected_version"] == 1
-    assert kwargs["ExpressionAttributeValues"][":one"] == 1
+    assert kwargs["ExpressionAttributeValues"][":next_version"] == 2
     assert kwargs["ExpressionAttributeValues"][":value0"] == "110000"
 
 
@@ -516,3 +516,91 @@ def test_transact_trigger_rejects_mismatched_event(
 
     mock_table.meta.client.transact_write_items.assert_not_called()
 
+
+@pytest.mark.parametrize(
+    "limit",
+    [0, -1, True, "10", None],
+)
+def test_list_active_rules_rejects_invalid_limit(
+    repository,
+    mock_table,
+    limit,
+):
+    with pytest.raises(ValueError, match="Invalid limit"):
+        repository.list_active_rules(limit=limit)
+
+    mock_table.scan.assert_not_called()
+
+
+def test_list_active_rules_returns_active_rules(
+    repository,
+    mock_table,
+):
+    active_rules = [
+        {
+            "alert_id": "alert-001",
+            "enabled": True,
+            "status": "ACTIVE",
+        },
+        {
+            "alert_id": "alert-002",
+            "enabled": True,
+            "status": "ACTIVE",
+        },
+    ]
+
+    mock_table.scan.return_value = {
+        "Items": active_rules,
+    }
+
+    result = repository.list_active_rules()
+
+    assert result == active_rules
+    mock_table.scan.assert_called_once()
+
+    kwargs = mock_table.scan.call_args.kwargs
+    assert kwargs["Limit"] == 100
+    assert "FilterExpression" in kwargs
+
+
+def test_list_active_rules_handles_pagination(
+    repository,
+    mock_table,
+):
+    first_page = [
+        {
+            "alert_id": "alert-001",
+            "enabled": True,
+            "status": "ACTIVE",
+        }
+    ]
+
+    second_page = [
+        {
+            "alert_id": "alert-002",
+            "enabled": True,
+            "status": "ACTIVE",
+        }
+    ]
+
+    mock_table.scan.side_effect = [
+        {
+            "Items": first_page,
+            "LastEvaluatedKey": {"alert_id": "alert-001"},
+        },
+        {
+            "Items": second_page,
+        },
+    ]
+
+    result = repository.list_active_rules(limit=10)
+
+    assert result == first_page + second_page
+    assert mock_table.scan.call_count == 2
+
+    second_call_kwargs = mock_table.scan.call_args_list[1].kwargs
+
+    assert second_call_kwargs["ExclusiveStartKey"] == {
+        "alert_id": "alert-001",
+    }
+    assert second_call_kwargs["Limit"] == 10

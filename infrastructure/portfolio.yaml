@@ -1,0 +1,262 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: TV1 portfolio API and scheduled snapshots. Deploy only to an approved Learner Lab stack.
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [dev, test, prod]
+  LabRoleArn:
+    Type: String
+    Description: Existing Learner Lab execution role ARN. This stack creates no IAM roles.
+  CognitoUserPoolArn:
+    Type: String
+    Description: Existing user pool used by API Gateway authentication.
+  ApiAllowedOrigin:
+    Type: String
+    Description: Exact dashboard origin, including scheme; wildcard origins are not supported.
+  LatestPricesTableName:
+    Type: String
+    Description: Existing TV2 LatestPrices table name or ARN. The stack does not create or modify it.
+  SnapshotScheduleExpression:
+    Type: String
+    Description: Required EventBridge schedule expression; choose the cadence with the team.
+  StockMaxAgeSeconds:
+    Type: Number
+    MinValue: 1
+    Description: Agreed stock quote freshness limit; intentionally has no default.
+  CryptoMaxAgeSeconds:
+    Type: Number
+    MinValue: 1
+    Description: Agreed crypto quote freshness limit; intentionally has no default.
+  LogRetentionDays:
+    Type: Number
+    Default: 14
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90]
+  EnablePointInTimeRecovery:
+    Type: String
+    Default: DISABLED
+    AllowedValues: [ENABLED, DISABLED]
+  LambdaMemorySize:
+    Type: Number
+    Default: 512
+    AllowedValues: [128, 256, 512, 1024]
+  LambdaTimeoutSeconds:
+    Type: Number
+    Default: 30
+    MinValue: 3
+    MaxValue: 900
+  SnapshotLambdaTimeoutSeconds:
+    Type: Number
+    Default: 300
+    MinValue: 30
+    MaxValue: 900
+  EnableSnapshotSchedule:
+    Type: String
+    Default: DISABLED
+    AllowedValues: [ENABLED, DISABLED]
+
+Conditions:
+  EnablePortfolioTablePitr: !Equals [!Ref EnablePointInTimeRecovery, ENABLED]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [x86_64]
+    MemorySize: !Ref LambdaMemorySize
+    Timeout: !Ref LambdaTimeoutSeconds
+    Tags:
+      Project: InvestmentPortfolio
+      Owner: TV1
+      Environment: !Ref Environment
+    Environment:
+      Variables:
+        APP_ENV: !Ref Environment
+        CORS_ALLOW_ORIGIN: !Ref ApiAllowedOrigin
+        PORTFOLIOS_TABLE: !Ref PortfoliosTable
+        TRANSACTIONS_TABLE: !Ref TransactionsTable
+        PORTFOLIO_SNAPSHOTS_TABLE: !Ref PortfolioSnapshotsTable
+        PORTFOLIO_OWNER_INDEX: OwnerPortfoliosIndex
+        LATEST_PRICES_TABLE: !Ref LatestPricesTableName
+        STOCK_MAX_AGE_SECONDS: !Ref StockMaxAgeSeconds
+        CRYPTO_MAX_AGE_SECONDS: !Ref CryptoMaxAgeSeconds
+        LOG_LEVEL: INFO
+
+Resources:
+  PortfolioApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub '${AWS::StackName}-api'
+      StageName: !Ref Environment
+      EndpointConfiguration: REGIONAL
+      Tags:
+        Project: InvestmentPortfolio
+        Owner: TV1
+        Environment: !Ref Environment
+      Cors:
+        AllowOrigin: !Sub "'${ApiAllowedOrigin}'"
+        AllowHeaders: "'Authorization,Content-Type,Idempotency-Key'"
+        AllowMethods: "'GET,POST,PATCH,DELETE,OPTIONS'"
+      Auth:
+        DefaultAuthorizer: CognitoAuthorizer
+        AddDefaultAuthorizerToCorsPreflight: false
+        Authorizers:
+          CognitoAuthorizer:
+            UserPoolArn: !Ref CognitoUserPoolArn
+
+  PortfolioApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-PortfolioApiFunction'
+      CodeUri: ../backend/
+      Handler: portfolio.lambda_handlers.lambda_handler
+      Role: !Ref LabRoleArn
+      Events:
+        ListPortfolios:
+          Type: Api
+          Properties: { RestApiId: !Ref PortfolioApi, Path: /portfolios, Method: GET }
+        CreatePortfolio:
+          Type: Api
+          Properties: { RestApiId: !Ref PortfolioApi, Path: /portfolios, Method: POST }
+        RenamePortfolio:
+          Type: Api
+          Properties: { RestApiId: !Ref PortfolioApi, Path: "/portfolios/{id}", Method: PATCH }
+        DeletePortfolio:
+          Type: Api
+          Properties: { RestApiId: !Ref PortfolioApi, Path: "/portfolios/{id}", Method: DELETE }
+        CreateTransaction:
+          Type: Api
+          Properties: { RestApiId: !Ref PortfolioApi, Path: /transactions, Method: POST }
+        ListTransactions:
+          Type: Api
+          Properties: { RestApiId: !Ref PortfolioApi, Path: "/portfolios/{id}/transactions", Method: GET }
+        PortfolioPnl:
+          Type: Api
+          Properties: { RestApiId: !Ref PortfolioApi, Path: "/portfolios/{id}/pnl", Method: GET }
+        PortfolioPerformance:
+          Type: Api
+          Properties: { RestApiId: !Ref PortfolioApi, Path: "/portfolios/{id}/performance", Method: GET }
+
+  PortfolioSnapshotFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-PortfolioSnapshotFunction'
+      CodeUri: ../backend/
+      Handler: portfolio.lambda_handlers.snapshot_lambda_handler
+      Timeout: !Ref SnapshotLambdaTimeoutSeconds
+      Role: !Ref LabRoleArn
+      Events:
+        ScheduledSnapshot:
+          Type: Schedule
+          Properties:
+            Schedule: !Ref SnapshotScheduleExpression
+            State: !Ref EnableSnapshotSchedule
+            RetryPolicy:
+              MaximumEventAgeInSeconds: 3600
+              MaximumRetryAttempts: 2
+            Name: !Sub '${AWS::StackName}-portfolio-snapshots'
+            Description: Scheduled portfolio valuation snapshot run
+
+  PortfoliosTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub '${AWS::StackName}-Portfolios'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: portfolio_id, AttributeType: S }
+        - { AttributeName: owner_id, AttributeType: S }
+        - { AttributeName: owner_portfolio_sort, AttributeType: S }
+      KeySchema:
+        - { AttributeName: portfolio_id, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: OwnerPortfoliosIndex
+          KeySchema:
+            - { AttributeName: owner_id, KeyType: HASH }
+            - { AttributeName: owner_portfolio_sort, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [EnablePortfolioTablePitr, true, false]
+      SSESpecification: { SSEEnabled: true }
+      Tags:
+        - { Key: Project, Value: InvestmentPortfolio }
+        - { Key: Owner, Value: TV1 }
+        - { Key: Environment, Value: !Ref Environment }
+
+  TransactionsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub '${AWS::StackName}-Transactions'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: portfolio_id, AttributeType: S }
+        - { AttributeName: transaction_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: portfolio_id, KeyType: HASH }
+        - { AttributeName: transaction_id, KeyType: RANGE }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [EnablePortfolioTablePitr, true, false]
+      SSESpecification: { SSEEnabled: true }
+      Tags:
+        - { Key: Project, Value: InvestmentPortfolio }
+        - { Key: Owner, Value: TV1 }
+        - { Key: Environment, Value: !Ref Environment }
+
+  PortfolioSnapshotsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub '${AWS::StackName}-PortfolioSnapshots'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: portfolio_id, AttributeType: S }
+        - { AttributeName: timestamp, AttributeType: S }
+      KeySchema:
+        - { AttributeName: portfolio_id, KeyType: HASH }
+        - { AttributeName: timestamp, KeyType: RANGE }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: !If [EnablePortfolioTablePitr, true, false]
+      SSESpecification: { SSEEnabled: true }
+      Tags:
+        - { Key: Project, Value: InvestmentPortfolio }
+        - { Key: Owner, Value: TV1 }
+        - { Key: Environment, Value: !Ref Environment }
+
+  PortfolioApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-PortfolioApiFunction'
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - { Key: Project, Value: InvestmentPortfolio }
+        - { Key: Owner, Value: TV1 }
+        - { Key: Environment, Value: !Ref Environment }
+
+  PortfolioSnapshotLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-PortfolioSnapshotFunction'
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - { Key: Project, Value: InvestmentPortfolio }
+        - { Key: Owner, Value: TV1 }
+        - { Key: Environment, Value: !Ref Environment }
+
+Outputs:
+  PortfolioApiUrl:
+    Description: Authenticated API Gateway base URL
+    Value: !Sub 'https://${PortfolioApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${Environment}'
+  PortfoliosTableName:
+    Value: !Ref PortfoliosTable
+  TransactionsTableName:
+    Value: !Ref TransactionsTable
+  PortfolioSnapshotsTableName:
+    Value: !Ref PortfolioSnapshotsTable

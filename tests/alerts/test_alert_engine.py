@@ -170,6 +170,21 @@ def test_evaluate_rule_rejects_stale_quote(
     assert result["reason"] == "stale"
 
 
+def test_evaluate_rule_rejects_stale_latest_prices_fetch_record(
+    valid_rule, valid_quote, fixed_now
+):
+    valid_quote["fetched_at"] = "2026-12-15T09:50:00+00:00"
+
+    result = AlertEngine.evaluate_rule(
+        valid_rule,
+        valid_quote,
+        now=fixed_now,
+    )
+
+    assert result["eligible"] is False
+    assert result["reason"] == "stale"
+
+
 def test_evaluate_rule_rejects_future_timestamp(
     valid_rule, valid_quote, fixed_now
 ):

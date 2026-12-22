@@ -1,0 +1,14 @@
+Command: npm ci
+Working directory: frontend/portfolio
+Runtime: Node.js v22.24.0, npm 10.9.9
+Result: PASS; 72 packages installed, 0 audit vulnerabilities reported.
+
+Command: npm run build
+Result: PASS; TypeScript project build and Vite 7.3.8 production build.
+34 modules transformed.
+dist/index.html: 0.47 kB, gzip 0.31 kB
+dist/assets/index-VU60RfIR.css: 15.35 kB, gzip 4.03 kB
+dist/assets/index-DqKXmXge.js: 431.20 kB, gzip 141.06 kB
+Latest build completed in 5.59 s.
+
+No browser, accessibility, or deployed API test was run.

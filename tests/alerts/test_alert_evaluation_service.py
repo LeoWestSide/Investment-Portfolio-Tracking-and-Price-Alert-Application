@@ -614,3 +614,146 @@ def test_evaluate_alert_rejects_non_string_alert_id():
         )
 
     rules_repo.get_rule.assert_not_called()
+
+
+def test_evaluate_active_rules_returns_empty_result():
+    service, rules_repo, _, _, _, _, now = (
+        _make_service_test_data()
+    )
+
+    rules_repo.list_active_rules.return_value = []
+
+    result = service.evaluate_active_rules(now=now)
+
+    assert result["total"] == 0
+    assert result["successful"] == 0
+    assert result["failed"] == 0
+    assert result["triggered"] == 0
+    assert result["skipped"] == 0
+    assert result["details"] == []
+
+    rules_repo.list_active_rules.assert_called_once_with(limit=100)
+
+
+def test_evaluate_active_rules_evaluates_crypto_rule():
+    service, rules_repo, _, _, rule, _, now = (
+        _make_service_test_data()
+    )
+
+    rules_repo.list_active_rules.return_value = [rule]
+
+    service.evaluate_alert = Mock(return_value={
+        "success": True,
+        "eligible": True,
+        "should_trigger": True,
+        "reason": "triggered",
+    })
+
+    result = service.evaluate_active_rules(now=now)
+
+    assert result["total"] == 1
+    assert result["successful"] == 1
+    assert result["triggered"] == 1
+    assert result["failed"] == 0
+    assert result["skipped"] == 0
+
+    service.evaluate_alert.assert_called_once_with(
+        alert_id="alert-001",
+        owner_id="user-001",
+        market_is_open=True,
+        now=now,
+    )
+
+
+def test_evaluate_active_rules_skips_stock_rule():
+    service, rules_repo, _, _, rule, _, now = (
+        _make_service_test_data()
+    )
+
+    stock_rule = {
+        **rule,
+        "alert_id": "alert-stock-001",
+        "asset_id": "stock:AAPL",
+        "asset_symbol": "AAPL",
+        "asset_type": "stock",
+    }
+
+    rules_repo.list_active_rules.return_value = [stock_rule]
+
+    service.evaluate_alert = Mock(return_value={
+        "success": True,
+        "eligible": False,
+        "should_trigger": False,
+        "reason": "market_closed",
+    })
+
+    result = service.evaluate_active_rules(now=now)
+
+    assert result["total"] == 1
+    assert result["successful"] == 0
+    assert result["skipped"] == 1
+    assert result["triggered"] == 0
+    assert result["failed"] == 0
+
+    service.evaluate_alert.assert_called_once_with(
+        alert_id="alert-stock-001",
+        owner_id="user-001",
+        market_is_open=False,
+        now=now,
+    )
+
+
+def test_evaluate_active_rules_continues_after_rule_error():
+    service, rules_repo, _, _, rule, _, now = (
+        _make_service_test_data()
+    )
+
+    second_rule = {
+        **rule,
+        "alert_id": "alert-002",
+    }
+
+    rules_repo.list_active_rules.return_value = [
+        rule,
+        second_rule,
+    ]
+
+    service.evaluate_alert = Mock(
+        side_effect=[
+            RuntimeError("Temporary evaluation error"),
+            {
+                "success": True,
+                "eligible": True,
+                "should_trigger": False,
+                "reason": "condition_not_met",
+            },
+        ]
+    )
+
+    result = service.evaluate_active_rules(now=now)
+
+    assert result["total"] == 2
+    assert result["failed"] == 1
+    assert result["successful"] == 1
+    assert result["triggered"] == 0
+
+    assert result["details"][0]["reason"] == "evaluation_error"
+    assert result["details"][0]["error_type"] == "RuntimeError"
+    assert "Temporary evaluation error" not in str(result["details"][0])
+    assert result["details"][1]["success"] is True
+
+    assert service.evaluate_alert.call_count == 2
+
+
+def test_evaluate_active_rules_rejects_invalid_limit():
+    service, rules_repo, _, _, _, _, now = (
+        _make_service_test_data()
+    )
+
+    with pytest.raises(ValueError, match="Invalid limit"):
+        service.evaluate_active_rules(
+            now=now,
+            limit=0,
+        )
+
+    rules_repo.list_active_rules.assert_not_called()

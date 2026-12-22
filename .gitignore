@@ -5,6 +5,11 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+/coverage.xml
+*.tsbuildinfo
 
 # Secrets
 .env
@@ -29,3 +34,15 @@ build/
 *.tmp
 .vscode/
 .idea/
+
+# AWS Lambda deployment artifacts
+TV2-PriceCollector.zip
+notification_worker.zip
+lambda_build/
+notification_result.json
+
+TV2-AlertEvaluator.zip
+
+# TV2 AlertEvaluator deployment artifacts
+lambda_package_alert_evaluator/
+tv2_alert_evaluator*.zip

@@ -1,0 +1,1 @@
+{"Version":"2012-10-17","Id":"default","Statement":[{"Sid":"AllowEventBridgeTV2PriceCollector","Effect":"Allow","Principal":{"Service":"events.amazonaws.com"},"Action":"lambda:InvokeFunction","Resource":"arn:aws:lambda:us-east-1:[REDACTED]:function:TV2-PriceCollector","Condition":{"ArnLike":{"AWS:SourceArn":"arn:aws:events:us-east-1:[REDACTED]:rule/TV2-PriceCollector-5min"}}}]}

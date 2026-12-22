@@ -127,6 +127,7 @@ def test_one_time_rule_transitions_to_triggered(
 
     assert result["should_trigger"] is True
     assert result["updates"]["status"] == "TRIGGERED"
+    assert result["updates"]["enabled"] is False
     assert result["updates"]["last_triggered_at"] == now.isoformat()
 
 

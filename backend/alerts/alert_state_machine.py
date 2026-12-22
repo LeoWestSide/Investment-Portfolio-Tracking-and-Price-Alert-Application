@@ -1,5 +1,6 @@
 
 from datetime import datetime, timezone
+from decimal import Decimal
 
 
 class AlertStateMachine:
@@ -21,27 +22,44 @@ class AlertStateMachine:
         if isinstance(value, str):
             try:
                 value = datetime.fromisoformat(
-                value.replace("Z", "+00:00")
-            )
+                    value.replace("Z", "+00:00")
+                )
             except ValueError:
-                raise ValueError(f"Invalid {field_name}") from None
+                raise ValueError(
+                    f"Invalid {field_name}"
+                ) from None
 
         if not isinstance(value, datetime):
             raise ValueError(f"Invalid {field_name}")
 
         if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError(f"{field_name} must include timezone")
+            raise ValueError(
+                f"{field_name} must include timezone"
+            )
 
         return value
 
     @staticmethod
     def _validate_cooldown(value):
-        if (
-            not isinstance(value, int)
-            or isinstance(value, bool)
-            or value < 0
-        ):
+        if isinstance(value, bool):
             raise ValueError("Invalid cooldown_seconds")
+
+        if isinstance(value, int):
+            if value < 0:
+                raise ValueError("Invalid cooldown_seconds")
+            return value
+
+        if isinstance(value, Decimal):
+            if (
+                not value.is_finite()
+                or value < 0
+                or value != value.to_integral_value()
+            ):
+                raise ValueError("Invalid cooldown_seconds")
+
+            return int(value)
+
+        raise ValueError("Invalid cooldown_seconds")
 
     @classmethod
     def transition(
@@ -76,13 +94,13 @@ class AlertStateMachine:
         if (
             not isinstance(rule["alert_type"], str)
             or rule["alert_type"] not in cls.VALID_ALERT_TYPES
-):
+        ):
             raise ValueError("Invalid alert_type")
 
         if (
             not isinstance(rule["status"], str)
             or rule["status"] not in cls.VALID_STATUSES
-):
+        ):
             raise ValueError("Invalid status")
 
         if not isinstance(rule["enabled"], bool):
@@ -91,7 +109,9 @@ class AlertStateMachine:
         if not isinstance(rule["condition_met"], bool):
             raise ValueError("Invalid condition_met")
 
-        cls._validate_cooldown(rule["cooldown_seconds"])
+        cooldown_seconds = cls._validate_cooldown(
+            rule["cooldown_seconds"]
+        )
 
         if now is None:
             now = datetime.now(timezone.utc)
@@ -103,12 +123,12 @@ class AlertStateMachine:
             last_triggered_at = cls._validate_datetime(
                 last_triggered_at,
                 "last_triggered_at",
-        )
+            )
 
             if last_triggered_at > now:
                 raise ValueError(
-            "last_triggered_at cannot be in the future"
-        )
+                    "last_triggered_at cannot be in the future"
+                )
 
         result = {
             "eligible": False,
@@ -144,14 +164,13 @@ class AlertStateMachine:
             result["should_trigger"] = True
             result["reason"] = "triggered"
 
+            result["updates"]["enabled"] = False
             result["updates"]["status"] = "TRIGGERED"
             result["updates"]["last_triggered_at"] = (
                 now.isoformat()
             )
 
             return result
-
-        cooldown_seconds = rule["cooldown_seconds"]
 
         if last_triggered_at is not None:
             elapsed = (

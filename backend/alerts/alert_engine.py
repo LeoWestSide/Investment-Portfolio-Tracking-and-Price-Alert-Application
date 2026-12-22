@@ -162,6 +162,22 @@ class AlertEngine:
                 "trigger_edge": False,
             }
 
+        fetched_at = quote.get("fetched_at")
+        if fetched_at is not None:
+            record_freshness = MarketDataFreshness.evaluate(
+                asset_type=quote["asset_type"],
+                timestamp=fetched_at,
+                market_is_open=True,
+                now=now,
+            )
+            if not record_freshness["can_trigger_alert"]:
+                return {
+                    "eligible": False,
+                    "reason": "stale",
+                    "current_condition": None,
+                    "trigger_edge": False,
+                }
+
         freshness = MarketDataFreshness.evaluate(
             asset_type=quote["asset_type"],
             timestamp=quote["timestamp"],

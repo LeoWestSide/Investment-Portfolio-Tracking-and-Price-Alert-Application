@@ -74,11 +74,8 @@ def test_save_price_rejects_older_data(
     assert result is False
 
 
-def test_get_price_success(repository, mock_table):
-    expected = {
-        "asset_id": "crypto:BTC",
-        "price": Decimal("50000"),
-    }
+def test_get_price_success(repository, mock_table, valid_price):
+    expected = repository._validate_item(valid_price)
     mock_table.get_item.return_value = {"Item": expected}
 
     result = repository.get_price("crypto:BTC")
@@ -155,3 +152,34 @@ def test_get_price_rejects_empty_asset_id(repository, mock_table):
         repository.get_price("")
 
     mock_table.get_item.assert_not_called()
+
+
+def test_get_price_validates_full_contract_and_requested_asset_id(
+    repository, mock_table, valid_price
+):
+    mock_table.get_item.return_value = {
+        "Item": {**valid_price, "asset_id": "crypto:ETH"}
+    }
+
+    with pytest.raises(ValueError, match="does not match requested key"):
+        repository.get_price("crypto:BTC")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("price", Decimal("NaN")),
+        ("currency", "EUR"),
+        ("timestamp", "2026-12-14T10:00:00"),
+        ("fetched_at", "not-a-timestamp"),
+    ],
+)
+def test_get_price_rejects_invalid_contract_fields(
+    repository, mock_table, valid_price, field, value
+):
+    mock_table.get_item.return_value = {
+        "Item": {**valid_price, field: value}
+    }
+
+    with pytest.raises(ValueError):
+        repository.get_price("crypto:BTC")

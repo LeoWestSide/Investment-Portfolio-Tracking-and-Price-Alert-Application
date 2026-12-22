@@ -1,4 +1,6 @@
 
+from uuid import uuid4
+from datetime import timedelta
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from boto3.dynamodb.conditions import Attr
@@ -8,6 +10,7 @@ class AlertHistoryRepository:
     TABLE_NAME = "AlertHistory"
 
     MAX_RETRY_ATTEMPTS = 3
+    NOTIFICATION_LEASE_SECONDS = 300
 
     REQUIRED_FIELDS = {
         "alert_id",
@@ -149,6 +152,7 @@ class AlertHistoryRepository:
         event_id,
         new_status,
         expected_status="PENDING",
+        lock_token = None,
     ):
         self._validate_id(alert_id, "alert_id")
         self._validate_id(event_id, "event_id")
@@ -159,6 +163,8 @@ class AlertHistoryRepository:
         if expected_status not in self.VALID_NOTIFICATION_STATUSES:
             raise ValueError("Invalid expected_status")
 
+        if not isinstance(lock_token, str) or not lock_token.strip():
+            raise ValueError("Invalid lock_token")
         if new_status == expected_status:
             raise ValueError("Status must change")
 
@@ -170,21 +176,28 @@ class AlertHistoryRepository:
                 },
                 UpdateExpression=(
                 "SET #status = :new_status, "
-                "#updated_at = :now",
+                "#updated_at = :now "
+                "REMOVE #lock_token, #lease_until"
+
 ),
                 ConditionExpression=(
                     "attribute_exists(alert_id) "
                     "AND attribute_exists(event_id) "
-                    "AND #status = :expected_status"
+                    "AND #status = :expected_status "
+                    "AND #lock_token = :lock_token "
+                    "AND #lease_until > :now"
                 ),
                 ExpressionAttributeNames={
                     "#status": "notification_status",
                     "#updated_at": "updated_at",
+                    "#lock_token": "notification_lock_token",
+                    "#lease_until": "notification_lease_until",
                 },
                 ExpressionAttributeValues={
                     ":new_status": new_status,
                     ":expected_status": expected_status,
                     ":now": datetime.now(timezone.utc).isoformat(),
+                    ":lock_token": lock_token,
                 },
                 ReturnValues="ALL_NEW",
             )
@@ -204,7 +217,12 @@ class AlertHistoryRepository:
         self._validate_id(alert_id, "alert_id")
         self._validate_id(event_id, "event_id")
 
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(timezone.utc)
+        now_iso = now.isoformat()
+        lease_until = (
+            now + timedelta(seconds=self.NOTIFICATION_LEASE_SECONDS)
+        ).isoformat()
+        lock_token = str(uuid4())
 
         try:
             response = self.table.update_item(
@@ -214,6 +232,8 @@ class AlertHistoryRepository:
                 },
                 UpdateExpression=(
                     "SET #attempted_at = :now, "
+                    "#lease_until = :lease_until, "
+                    "#lock_token = :lock_token, "
                     "#updated_at = :now "
                     "ADD #attempts :one"
                 ),
@@ -221,18 +241,24 @@ class AlertHistoryRepository:
                     Attr("notification_status").eq("PENDING")
                     & (
                         Attr("attempts").not_exists()
-                        | Attr("attempts").lt(
-                            self.MAX_RETRY_ATTEMPTS
-                        )
+                        | Attr("attempts").lt(self.MAX_RETRY_ATTEMPTS)
+                    )
+                    & (
+                        Attr("notification_lease_until").not_exists()
+                        | Attr("notification_lease_until").lte(now_iso)
                     )
                 ),
                 ExpressionAttributeNames={
                     "#attempted_at": "last_attempt_at",
                     "#attempts": "attempts",
+                    "#lease_until": "notification_lease_until",
+                    "#lock_token": "notification_lock_token",
                     "#updated_at": "updated_at",
                 },
                 ExpressionAttributeValues={
-                    ":now": now,
+                    ":now": now_iso,
+                    ":lease_until": lease_until,
+                    ":lock_token": lock_token,
                     ":one": 1,
                 },
                 ReturnValues="ALL_NEW",
@@ -251,6 +277,8 @@ class AlertHistoryRepository:
         alert_id,
         event_id,
         error_message,
+        lock_token=None,
+        attempts=None,
     ):
         self._validate_id(alert_id, "alert_id")
         self._validate_id(event_id, "event_id")
@@ -261,6 +289,17 @@ class AlertHistoryRepository:
         ):
             raise ValueError("Invalid error_message")
 
+        if not isinstance(lock_token, str) or not lock_token.strip():
+            raise ValueError("Invalid lock_token")
+
+        if (
+            not isinstance(attempts, int)
+            or isinstance(attempts, bool)
+            or attempts < 1
+            or attempts > self.MAX_RETRY_ATTEMPTS
+        ):
+            raise ValueError("Invalid attempts")
+
         error_message = error_message.strip()
 
         if len(error_message) > 1000:
@@ -268,31 +307,51 @@ class AlertHistoryRepository:
 
         now = datetime.now(timezone.utc).isoformat()
 
+        update_expression = (
+            "SET #last_error = :error, "
+            "#updated_at = :now "
+        )
+
+        expression_values = {
+            ":error": error_message,
+            ":now": now,
+            ":pending": "PENDING",
+            ":lock_token": lock_token,
+            ":attempts": attempts,
+        }
+
+        if attempts >= self.MAX_RETRY_ATTEMPTS:
+            update_expression += ", #status = :failed "
+            expression_values[":failed"] = "FAILED"
+
+        update_expression += (
+            "REMOVE #lock_token, #lease_until"
+        )
+
         try:
             response = self.table.update_item(
                 Key={
                     "alert_id": alert_id,
                     "event_id": event_id,
                 },
-                UpdateExpression=(
-                    "SET #last_error = :error, "
-                    "#updated_at = :now"
-                ),
+                UpdateExpression=update_expression,
                 ConditionExpression=(
                     "attribute_exists(alert_id) "
                     "AND attribute_exists(event_id) "
-                    "AND #status = :pending"
+                    "AND #status = :pending "
+                    "AND #lock_token = :lock_token "
+                    "AND #lease_until > :now "
+                    "AND #attempts = :attempts"
                 ),
                 ExpressionAttributeNames={
                     "#last_error": "last_error",
                     "#updated_at": "updated_at",
                     "#status": "notification_status",
+                    "#lock_token": "notification_lock_token",
+                    "#lease_until": "notification_lease_until",
+                    "#attempts": "attempts",
                 },
-                ExpressionAttributeValues={
-                    ":error": error_message,
-                    ":now": now,
-                    ":pending": "PENDING",
-                },
+                ExpressionAttributeValues=expression_values,
                 ReturnValues="ALL_NEW",
             )
 
@@ -302,14 +361,17 @@ class AlertHistoryRepository:
             self.table.meta.client.exceptions.ConditionalCheckFailedException
         ):
             return None
-
     def mark_notification_failed(
         self,
         alert_id,
         event_id,
+        lock_token = None,
     ):
         self._validate_id(alert_id, "alert_id")
         self._validate_id(event_id, "event_id")
+
+        if not isinstance(lock_token, str) or not lock_token.strip():
+            raise ValueError("Invalid lock_token")
 
         try:
             response = self.table.update_item(
@@ -323,8 +385,10 @@ class AlertHistoryRepository:
 ),
                 ConditionExpression=(
                     Attr("notification_status").eq("PENDING")
-                    & Attr("attempts").gte(
-                        self.MAX_RETRY_ATTEMPTS
+                    & Attr("attempts").gte(self.MAX_RETRY_ATTEMPTS)
+                    & Attr("notification_lock_token").eq(lock_token)
+                    & Attr("notification_lease_until").gt(
+                        datetime.now(timezone.utc).isoformat()
                     )
                 ),
                 ExpressionAttributeNames={
@@ -344,6 +408,34 @@ class AlertHistoryRepository:
             self.table.meta.client.exceptions.ConditionalCheckFailedException
         ):
             return None
+    def get_pending_events(self, limit=25):
+        if (
+            not isinstance(limit, int)
+            or isinstance(limit, bool)
+            or limit < 1
+            or limit > 100
+        ):
+            raise ValueError("Invalid limit")
+
+        events = []
+        scan_kwargs = {
+            "FilterExpression": Attr("notification_status").eq("PENDING"),
+            "Limit": limit,
+        }
+
+        while len(events) < limit:
+            response = self.table.scan(**scan_kwargs)
+
+            events.extend(response.get("Items", []))
+
+            last_key = response.get("LastEvaluatedKey")
+
+            if not last_key:
+                break
+
+            scan_kwargs["ExclusiveStartKey"] = last_key
+
+        return events[:limit]
 
 
 
