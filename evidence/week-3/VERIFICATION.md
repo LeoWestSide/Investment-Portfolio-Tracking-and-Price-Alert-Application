@@ -1,37 +1,29 @@
-# Week 3 verification — TV2 LatestPrices integration
+# Week 3 system verification
 
-Run date: 2026-12-22 (Asia/Bangkok). Branch: `feature/portfolio`.
-Starting commit: `5d082be`.
+Date: 2026-12-22. Branch: integration/week-3.
 
-## Checks
+## Automated checks
 
 | Check | Result |
 |---|---|
-| Full pytest with branch coverage | PASS: 165 passed in 4.68s |
-| Total branch-aware coverage | 82% (`backend.portfolio`) |
-| API coverage | 81% |
-| LatestPrices adapter coverage | 85% |
-| Service coverage | 88% |
-| Lambda handler coverage | 87% |
-| `sam validate --lint --template-file infrastructure/portfolio.yaml` | PASS |
-| `sam build --template-file infrastructure/portfolio.yaml` | PASS: both Lambda artifacts built locally |
-| PowerShell parser and readiness check | PASS for parser; AWS readiness blocked because credentials are unavailable |
-| Mock contract integration | PASS: four asset fixtures through API valuation and scheduled snapshot |
+| Full pytest with branch coverage | PASS: 483 passed, 1 skipped, 0 failed |
+| Total backend branch-aware coverage | 82% |
+| System/integration folder | PASS: 11 passed, 1 skipped |
+| python -m compileall -q backend tests scripts | PASS |
+| python -m pip check | PASS: no broken requirements |
+| SAM validate --lint | PASS |
+| SAM build | PASS: TV1 Portfolio API and snapshot artifacts |
+| Frontend npm ci and npm run build | PASS |
+| git diff --check | PASS |
 
-The contract tests use local schema fixtures and a fake DynamoDB table. They
-verify exact-key strongly consistent `GetItem`, `Decimal` prices, freshness
-from `fetched_at`, invalid/missing data, AccessDenied and
-ResourceNotFoundException handling, realized/unrealized P&L, ROI, API quote
-times and snapshot totals. They do not contact AWS.
+The only skipped test is the opt-in live LatestPrices AWS test. It was not enabled because the session had no usable STS credentials. Integration coverage uses local DynamoDB, S3, and SNS fakes with actual application modules; it is not live AWS evidence.
 
-## AWS boundary
+## Mock-backed behavior covered
 
-The STS identity check returned no usable credentials. Account comparison and
-live DynamoDB reads therefore did not run. The read-only smoke test is
-implemented and fake-session tested; it was not run against AWS. No account
-ID, credentials or raw AWS errors are recorded. No IAM/resource policy was
-changed, no AWS resources were deployed, no TV2 source was changed, and `main`
-was not merged.
+Four LatestPrices schema fixtures cover crypto:BTC, crypto:ETH, stock:AAPL, and stock:TSLA. Tests exercise exact-key reads, Decimal prices, missing and stale data, invalid currency/timestamps/asset identity, AWS AccessDenied and ResourceNotFound errors, multi-asset valuation, snapshots, P&L/ROI, one-time alert state, notification behavior, and cross-user Portfolio access denial.
 
-SAM build required package-index access for the pinned backend dependency; the
-successful build wrote only local `.aws-sam` artifacts.
+## AWS status
+
+AWS CLI and SAM CLI are installed. STS identity, account comparison, live GetItem, and cross-account access remain unverified because credentials were unavailable. No credentials or account identifiers are recorded. No IAM or resource policy was changed and no AWS resource was deployed.
+
+Detailed command outputs are in PYTEST_RESULTS.txt, COVERAGE_REPORT.txt, INTEGRATION_TEST_RESULTS.txt, and BUILD_RESULTS.txt.

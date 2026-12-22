@@ -1,8 +1,10 @@
-﻿# TV2 - Week 2 Deployment Evidence
+# TV2 - Week 2 Deployment Evidence
 
 ## 1. AWS Environment
 
-- AWS Account: 184727897271
+Account identifiers in this repository copy are redacted; the existing deployment screenshots and non-identifier evidence are retained.
+
+- AWS Account: [REDACTED]
 - Region: us-east-1
 - Lambda execution role: LabRole
 
@@ -50,7 +52,7 @@ Assets:
 
 ## 4. S3 Price History
 
-- Bucket: investment-portfolio-price-history-184727897271
+- Bucket: investment-portfolio-price-history-[REDACTED]
 - Region: us-east-1
 - Public access: Blocked
 - Format: JSON

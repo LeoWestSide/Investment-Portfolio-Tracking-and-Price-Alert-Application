@@ -1,32 +1,21 @@
 # AWS readiness and live LatestPrices status
 
-Run date: 2026-12-22 (Asia/Bangkok). Target region: `us-east-1`.
+Run date: 2026-12-22. Target region: us-east-1.
 
-TV2 supplied the `LatestPrices` table name/ARN and schema for this integration.
-The ARN and account identifier are intentionally omitted from this public
-evidence.
+TV2 supplied the LatestPrices schema and table reference for AWS Academy Learner Lab. Public evidence intentionally omits the ARN and AWS account identifier.
 
 ## Observed session status
 
-- AWS CLI and AWS SAM CLI are installed.
-- `aws sts get-caller-identity` returned no usable credentials. The status
-  check suppressed all raw CLI errors and identity fields.
-- Current-account comparison with TV2's table account could not be performed.
-- No DynamoDB `GetItem` was attempted. Live reads and cross-account
-  authorization are **unverified**.
-- `scripts/smoke_test_latest_prices.py` was not run against AWS. It requires
-  valid STS credentials and exits before any DynamoDB call when credentials are
-  missing or expired.
+- AWS CLI 2.44.3 and AWS SAM CLI 1.175.0 are installed.
+- The readiness script reports no usable AWS credentials. STS caller identity is unavailable.
+- The current AWS account could not be compared with TV2's account.
+- No live DynamoDB GetItem was attempted; live table reachability and cross-account authorization are unverified.
+- The opt-in smoke test was not run against AWS. It checks STS before any DynamoDB call.
+- No IAM policy or table resource policy was changed. No AWS resource was deployed or modified.
 
-The smoke test is covered by fake-session tests only. Contract integration
-tests use local fixtures and a mock DynamoDB table, so they are not evidence of
-AWS reachability or permission. No IAM policy or table resource policy was
-changed, and no AWS resource was deployed or modified.
+The local integration tests and smoke-test unit tests use fake clients. They do not prove AWS reachability.
 
-## Local verification
+## Local deployment checks
 
-`sam validate --lint --template-file infrastructure/portfolio.yaml` passed.
-`sam build --template-file infrastructure/portfolio.yaml` passed and built
-both Lambda artifacts locally. The SAM parameter accepts an existing table
-name or ARN; Lambda reads it from `LATEST_PRICES_TABLE` or
-`LATEST_PRICES_TABLE_ARN`.
+sam validate --lint --template-file infrastructure/portfolio.yaml passed.
+sam build --template-file infrastructure/portfolio.yaml passed and built the TV1 Portfolio API and snapshot Lambda artifacts locally. The table reference is configured through LATEST_PRICES_TABLE or LATEST_PRICES_TABLE_ARN; it is not hardcoded in source. Package downloads required network access. No deployment command was run.

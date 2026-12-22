@@ -1,29 +1,12 @@
-# Remaining validation limits
+# Known integration limitations
 
-- AWS credentials are not configured (`sts get-caller-identity` reports no
-  credentials). The readiness script did not attempt a DynamoDB call, so
-  access to TV2's LatestPrices table is unverified. No AWS resources were
-  created, changed, or deleted. No default AWS region is configured in the
-  CLI profile.
-- SAM lint/build pass locally, but the LabRole's real permissions and boundary
-  were not read or verified. The stack uses the supplied role on both
-  functions; CloudFormation does not create a role or least-privilege policy.
-- No DynamoDB Local/AWS transaction rollback, OCC contention, or live
-  portfolio/latest-price integration test was run.
-- API handler tests use API Gateway-shaped events and in-memory repositories;
-  they do not test a deployed Cognito authorizer, Gateway routes, CORS, or HTTP.
-- Transaction IDs prevent duplicate writes, but a same-key replay currently
-  returns `409` rather than the original success response. Clients can safely
-  avoid a second ledger mutation, but must reconcile the response against the
-  transaction history.
-- Scheduler retries, CloudWatch logs/metrics, and snapshot persistence were
-  not run in AWS.
-- Frontend production build passes, but no browser, accessibility, or live API
-  test was performed. npm reported the esbuild postinstall script as blocked
-  by install-script policy; the production build nevertheless completed.
-- No Docker CLI is installed; SAM local invoke/container build was not run.
-- Current branch-aware coverage is 82% for `backend.portfolio`; API is 81%,
-  LatestPrices adapter 85%, service 88%, and Lambda handlers 87%. Coverage is
-  not complete end-to-end assurance.
-- `feature/portfolio` is pushed but unmerged; `main` lacks TV1 Portfolio
-  implementation. The TV1/TV2 branch histories diverge.
+- The session had no usable AWS credentials. STS identity, account alignment, live LatestPrices GetItem, and cross-account IAM/resource-policy access remain unverified. No AWS policy or resource was changed.
+- Unit and system integration tests use in-memory AWS boundary fakes. They verify application behavior but do not establish live AWS reachability, deployed authorizer behavior, DynamoDB transaction semantics, scheduler retries, or CloudWatch behavior.
+- TV1's PortfolioReadAdapter enforces owner and holding checks, but TV2's AlertEvaluationService does not yet call it. Portfolio-scoped alert authorization is therefore not end-to-end integrated.
+- TV2's alert management API is not implemented in this snapshot. Proposed owner GSIs are not provisioned; AlertRulesRepository currently uses Scan.
+- AlertHistory code uses attempts, lease, lock token, and last_error. Proposed idempotency_key, notification_attempts, and TTL fields are not implemented. The evaluator creates random event IDs. SNS Standard delivery is at-least-once; notification lease/state handling does not prove exactly-once delivery under all failure windows.
+- TV1's Portfolio GetItem requests ConsistentRead=True. TV2's shared LatestPricesRepository currently uses exact-key GetItem without setting ConsistentRead. Confirm whether the alert path requires strong consistency.
+- Freshness limits and stock market-calendar policy require coordinated deployment values. Portfolio applies fetched_at age; the alert evaluator checks both fetched_at and timestamp.
+- SAM build covers only the TV1 Portfolio template in this repository. No combined TV1/TV2 deployment, resource creation, or live integration was run.
+- Frontend verification is a TypeScript/Vite production build. Browser, accessibility, and live API checks were not run.
+- Integration branch has not yet been merged into main; a review/PR may be required by repository policy.

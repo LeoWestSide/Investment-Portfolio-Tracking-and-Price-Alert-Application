@@ -15,8 +15,8 @@ Items not yet confirmed by both members are listed under "Open decisions".
 | Transactions | Existing: PK `portfolio_id`, SK `transaction_id` (Strings) | TV1 | TV1 read/write; TV2 no access required |
 | PortfolioSnapshots | Existing: PK `portfolio_id`, SK `timestamp` (UTC ISO-8601 String) | TV1 | TV1 read/write; TV2 no access required |
 | LatestPrices | Existing baseline: PK `asset_id` (String), no SK | TV2 | TV2 write; TV1 and TV2 Alert Engine read |
-| AlertRules | Proposed: PK `alert_id` (String), no SK | TV2 | TV2 alert API/engine read-write |
-| AlertHistory | Proposed: PK `alert_id` (String), SK `event_id` (String) | TV2 | TV2 engine append/update; owner-scoped API read |
+| AlertRules | Implemented: PK `alert_id` (String), no SK | TV2 | TV2 engine read-write; TV2 evidence records deployment |
+| AlertHistory | Implemented: PK `alert_id` (String), SK `event_id` (String) | TV2 | TV2 engine append/update; TV2 evidence records deployment |
 
 Existing means supported by source, tests, or current shared contract. TV2's
 published Week 2/3 evidence records a deployed `LatestPrices` table; the AWS
@@ -494,6 +494,7 @@ TV1 data.
 | Collector, LatestPrices writes, S3 price history, EventBridge schedule, SNS email subscription | Implemented and deployed in AWS Learner Lab | `docs/evidence/week2/` |
 | Alert rule validation, evaluation, state machine, history and notification worker | Implemented locally, unit-tested with mocks | `tests/alerts/` |
 | AlertRules / AlertHistory live DynamoDB integration | TV2 Week 3 evidence records deployed tables and a sample event; this integration run did not re-query them | `docs/evidence/week3/` |
+| AlertHistory delivery fields | Code uses `attempts`, lease, lock token, and `last_error`; proposed `idempotency_key`, `notification_attempts`, and TTL fields are not implemented | `backend/alerts/alert_history_repo.py` |
 | GSI `OwnerUpdatedIndex` / `OwnerTriggeredIndex` | Not created; `AlertRulesRepository` currently uses `scan()` | none |
 | Alert API (create, list, update, delete rules) | Not implemented | none |
 | Portfolio ownership and open-holding check for portfolio-scoped alerts | TV1 read adapter exists; it is not connected to TV2 evaluation and cross-account IAM is unverified | `backend/portfolio/read_adapter.py`; system tests verify the adapter boundary only |

@@ -1,93 +1,37 @@
 # TV1/TV2 integration status
 
-## 2026-12-22 LatestPrices integration update
+Updated: 2026-12-22. Integration branch: integration/week-3.
 
-TV2 supplied the live table contract for AWS Academy Learner Lab in
-`us-east-1`: table `LatestPrices`, partition key `asset_id` (String), and no
-sort key. Items contain `asset_id`, `asset_type`, `currency`, numeric `price`,
-`source`, `symbol`, `timestamp`, and `fetched_at`. The supplied asset set is
-`crypto:BTC`, `crypto:ETH`, `stock:AAPL`, and `stock:TSLA`. The table ARN and
-account identifier are intentionally not repeated in this public handover.
+## Merged source
 
-TV1's adapter now reads each exact `asset_id` with a strongly consistent,
-read-only `GetItem`. DynamoDB Number values remain `Decimal`; missing items
-raise a missing-price error and never become zero. Currency, canonical asset
-identity, UTC timestamps, future timestamps, and positive finite prices are
-validated. Freshness is based on `fetched_at`. `timestamp` is still checked
-for valid UTC form and future values, but its age does not replace the
-`fetched_at` freshness check. AccessDenied and ResourceNotFound are surfaced as
-sanitized dependency failures; the scheduled snapshot Lambda propagates those
-failures so its configured retry can run.
+This branch starts at origin/main 50a7efb209ae7d12076988c4a8a79c875a0c7d47 and includes:
 
-Lambda configuration accepts either `LATEST_PRICES_TABLE` or
-`LATEST_PRICES_TABLE_ARN`; the SAM parameter `LatestPricesTableName` accepts a
-table name or ARN and passes it through without embedding an account ID.
-Dashboard P&L responses now include unrealized ROI over open cost basis and
-the per-asset `fetched_at` values. Snapshots use the same adapter and reject
-missing or ineligible prices.
+- TV1 origin/feature/portfolio at 8547fcd37f9dd803978f168eedcf15a5d964a912, merged by a1829693c6980f0fbfa6c5b77840d38ec5da981f.
+- TV2 origin/feature/market-alert at ce3f88c76d00a24a757ded87bee2dd677ceb8947, merged by 77dd0c55a03c5c7eb654cad74d68e598171c4a50.
 
-`tests/integration/test_tv2_latest_prices_contract.py` exercises all four
-schema fixtures through the adapter, dashboard API and scheduled snapshot
-path. It uses a fake DynamoDB table and is mock-backed contract integration,
-not an AWS integration result. `scripts/smoke_test_latest_prices.py` is the
-separate live smoke command; it calls STS first and skips all DynamoDB reads if
-credentials or identity are unavailable. The current environment returned no
-usable STS credentials, so live reads and cross-account authorization remain
-unverified. A future cross-account AccessDenied result must be resolved through
-the approved caller `dynamodb:GetItem` permission and the existing TV2 table
-resource policy; this work makes no IAM or resource-policy changes.
+Conflicts in README.md, docs/contracts/API_CONTRACT.md, docs/contracts/DATA_CONTRACT.md, and docs/worklogs/WEEK_03.md were manually reconciled. Both histories remain intact.
 
-Refs inspected after `git fetch --all --prune`:
+## LatestPrices contract
 
-- TV1 `origin/feature/portfolio`: `5d082be` at the start of this integration.
-- TV2 `origin/main`: `50a7efb`.
-- TV2 `origin/feature/market-alert`: `69480a7`.
-- `origin/develop`: `0fd6dd1`, the shared foundation; no TV1 Portfolio code.
+TV2 supplied a table keyed by asset_id (String), with no sort key. Required item fields are asset_id, asset_type, currency, price (DynamoDB Number), source, symbol, timestamp, and fetched_at. Fixture assets are crypto:BTC, crypto:ETH, stock:AAPL, and stock:TSLA. The account-specific ARN is not repeated in this public document.
 
-`main` has only `backend/portfolio/__init__.py` and `tests/portfolio/.gitkeep`.
-The full TV1 Portfolio service/tests are on `feature/portfolio`, not merged to
-main. `feature/market-alert` contains the later evaluator/scheduler/notification
-code and its own contract-status notes. A fetch is complete; no branch was
-checked out or merged in this workspace.
+TV1's Portfolio adapter reads by exact asset_id with GetItem and ConsistentRead=True. It retains Decimal, validates USD, symbol/type/key consistency, positive finite prices and UTC timestamps, and applies configured age checks to fetched_at. Missing or invalid records fail closed, never as zero.
 
-A merge trial of fetched `origin/main` and `origin/feature/portfolio`
-completed without textual conflicts in an isolated temporary clone and was
-aborted before commit. This checks mergeability only, not integrated runtime
-behavior. The trial did not change either real branch.
+The TV2 alert repository uses exact-key GetItem, validates the returned schema and key identity, and preserves price as Decimal. Its current GetItem does not set ConsistentRead. Alert evaluation checks fetched_at record age and timestamp market-data age. The shared thresholds and stock market calendar need a jointly agreed deployment policy.
 
-## Compatibility
+The table name/ARN is supplied through LATEST_PRICES_TABLE or LATEST_PRICES_TABLE_ARN. No AWS account ID is hardcoded into the adapter or SAM template.
 
-- TV2 LatestPrices uses `asset_id` as the exact key, USD quote currency, and
-  crypto provider symbols such as `BTCUSDT` while canonical identity remains
-  `crypto:BTC`. TV1's read adapter validates that pairing, does a strongly
-  consistent exact-key read, and enforces the configured age limit. Unit tests
-  use a fake DynamoDB table, not TV2's live table.
-- TV1's read-only Portfolio adapter returns owner-checked portfolio currency
-  and open assets; missing portfolio, owner mismatch/absence, or missing
-  holding fail closed. It is a Python library, not a network endpoint.
-- TV2 must receive only `GetItem` on the TV1 Portfolio table for this adapter.
-  No live IAM permission or cross-service execution test exists.
-- `condition_met` is present in TV2's current alert contract as the
-  false-to-true edge cursor. However the proposed AlertRules owner GSI is not
-  provisioned; the market-alert repository uses `Scan`. Its status notes say
-  alert CRUD API and live AlertRules/AlertHistory persistence are incomplete.
-- TV2 evaluation source creates a UUID `event_id`; a stable
-  `idempotency_key` required by the shared contract is not present in the
-  inspected trigger event. Confirm deduplication before retry/concurrency is
-  treated as exactly-once at the engine boundary.
-- TV1 adds `backend/requirements.txt` with pinned Lambda runtime packages;
-  TV2 has a root `requirements.txt` with unpinned shared/dev dependencies and
-  no `backend/requirements.txt`. The merge trial found no textual conflict,
-  but the combined dependency policy should be agreed and lockfiles
-  regenerated in CI.
-- TV2 currently has only `infrastructure/.gitkeep`, so no competing SAM
-  template was found. This avoids a file-level infrastructure conflict, but
-  stack names and LabRole permission scope still need coordinated review.
-- Cooldown defaults, TTL/retention, freshness calendar/limits, GSI names,
-  retry/DLQ choices, re-arm semantics, and Portfolio IAM remain decisions for
-  both members. Do not infer agreement from the proposal document.
+## Integrated and tested paths
 
-TV2 can continue asset-scoped engine development from
-`feature/market-alert@69480a7`. Portfolio-scoped alerts need TV1 code from
-`feature/portfolio`, agreed permissions, and cross-service tests. No TV2 source
-was edited in this work.
+- Mock contract tests cover all four TV2 asset fixtures through the Portfolio adapter, dashboard valuation, and snapshot path.
+- System tests exercise collector output into LatestPrices and downstream Portfolio and alert behavior with in-memory DynamoDB, S3, and SNS fakes.
+- Missing, stale, malformed, wrong-currency, mismatched-key and AWS service-error cases fail closed. Dashboard P&L includes realized/unrealized results and unrealized ROI; snapshots consume the same Portfolio price adapter.
+- Portfolio read ownership checks deny cross-user reads. The TV2 AlertEvaluationService does not yet call the TV1 PortfolioReadAdapter, so portfolio-scoped alert authorization is not integrated.
+
+Latest results: full suite 483 passed, 1 skipped; branch-aware backend coverage 82%. Integration folder: 11 passed, 1 skipped. The skipped test is opt-in live AWS access. See VERIFICATION.md and SYSTEM_INTEGRATION.md.
+
+## AWS boundary
+
+The readiness run found no usable credentials. STS identity, account comparison, live LatestPrices GetItem and cross-account permission remain unverified. The test results above are mock-backed and no AWS resources or policies were changed.
+
+TV2-published deployment screenshots are retained under docs/evidence/week3/. They were not independently queried during this integration run.
